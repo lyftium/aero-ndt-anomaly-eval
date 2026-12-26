@@ -29,3 +29,40 @@ pip install -e ".[dev]"
 pytest -q
 aero-ndt-eval --seed 20261226 --enforce-gate --out-json /tmp/ndt-audit.json --out-md /tmp/ndt-audit.md
 ```
+
+## Interactive inspection station (offline demo)
+
+`demo/ndt-inspection-station.html` is a single self-contained page that turns the benchmark into an
+inspection workflow a reviewer can click through in a browser. Open it directly (no server, no
+network, no install). It is generated from the same synthetic dataset, nominal-baseline scorer and
+split-conformal calibration as the benchmark:
+
+```bash
+aero-ndt-station --seed 20261226 --out demo/ndt-inspection-station.html
+# or: PYTHONPATH=src python -m aero_ndt_eval.inspection_station
+```
+
+What the station does:
+
+- **Synthetic parts.** Each acquisition condition (nominal, blur, illumination shift, rotation,
+  combined OOD) is shown as synthetic parts: 4x4 mosaics of independently generated 32x32
+  inspection zones from the panel-disjoint test splits (850 zones in total).
+- **Map comparison.** Each part is drawn twice, with a selectable view per side: raw surface,
+  per-zone dark-contrast anomaly map (a visualization of pixels darker than the zone median, not a
+  segmentation model), zone anomaly score, or triage overlay.
+- **Thresholds.** Sliders change the conformal risk levels alpha_FN and alpha_FP. The browser
+  recomputes tau_low / tau_high from the exported calibration scores with the same split-conformal
+  rule as `conformal.py`, including the fail-closed cases. A comparison alpha shows both triage
+  overlays side by side, and the outcome table (counts, FN with 95% Wilson interval, FP) is
+  recomputed live on the selected synthetic condition.
+- **Zone inspector.** Click a zone to see its surface and anomaly map, score, triage decision and
+  the four inspection features with their positive z-scores against the nominal baseline.
+- **Human review workflow.** Every zone the model does not auto-pass (reject or abstain) enters a
+  review queue, highest score first. In blind mode the synthetic truth stays hidden until the
+  reviewer decides: confirm defect, clear as nominal, or request re-inspection, with an optional
+  note. Decisions are kept in an audit log (undo supported) that can be exported as JSON or CSV.
+- **English / French** interface.
+
+Limits: all patches are procedurally generated, the scorer is a four-feature nominal baseline
+(not a trained neural network), and the live counts are demo outputs on synthetic data, not new
+benchmark claims. The reference receipt remains `results/ndt_eval_report.md`.

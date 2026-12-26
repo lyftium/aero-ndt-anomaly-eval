@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NDT Inspection Station · aero-ndt-anomaly-eval</title>
+<style>
+:root{--bg:#0e141b;--panel:#151e28;--panel2:#1b2633;--line:#2a3949;--text:#e6edf3;--muted:#93a4b5;--accent:#4fb3ff;--pass:#3fb27f;--reject:#e5534b;--abstain:#e3a008;--review:#b48cff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:18px 22px 10px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between}
+h1{font-size:20px;margin:0 0 4px}
+h2{font-size:15px;margin:0 0 8px}
+.sub{color:var(--muted);max-width:900px}
+.badge{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-size:12px;color:var(--muted);margin-right:6px}
+.badge.syn{border-color:#6b5a1e;color:#f0c95a}
+main{padding:14px 22px 40px;display:grid;gap:14px}
+.controls{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-width:0}
+.controls label>span{white-space:nowrap}
+.controls{align-items:flex-end}
+label.check{flex-direction:row;align-items:center;gap:6px;color:var(--text);font-size:13px}
+select,input[type=text],button,textarea{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+button{cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:#1d4f7a;border-color:#2f6fa6}
+button:disabled{opacity:.45;cursor:not-allowed}
+input[type=range]{width:170px}
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px}
+@media (max-width:980px){.grid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.views{display:flex;flex-wrap:wrap;gap:14px}
+.viewbox{flex:1 1 280px;min-width:0}
+.viewbox h3{font-size:13px;margin:0 0 6px;color:var(--muted);font-weight:600}
+canvas.part{width:100%;height:auto;display:block;background:#0a0f14;border-radius:6px;image-rendering:pixelated;cursor:crosshair}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--muted);margin-top:8px}
+.sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600}
+.pill.PASS_NOMINAL{background:#163d2d;color:#7fe0b2}
+.pill.REJECT_DEFECT{background:#4a1d1b;color:#ff9b95}
+.pill.ABSTAIN_HUMAN_NDT{background:#46380c;color:#f5cf62}
+canvas.zoom{width:192px;height:192px;image-rendering:pixelated;border-radius:6px;background:#0a0f14}
+.zooms{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}
+.bar{height:8px;background:#263544;border-radius:4px;overflow:hidden}
+.bar>span{display:block;height:100%;background:var(--accent)}
+.actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.queue{max-height:360px;overflow:auto}
+.queue tr{cursor:pointer}
+.queue tr.sel{background:#1f3145}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.log{max-height:220px;overflow:auto;font-size:12px}
+.note{border-left:3px solid var(--abstain);padding:6px 10px;background:#1d1a10;border-radius:4px;font-size:12.5px;margin-top:8px}
+svg.hist{width:100%;height:auto;display:block}
+footer{padding:10px 22px 24px;color:var(--muted);font-size:12px}
+.card{overflow-x:auto}
+@media (max-width:700px){header,main,footer{padding-left:10px;padding-right:10px}main{grid-template-columns:minmax(0,1fr)}.grid{grid-template-columns:minmax(0,1fr)}select{max-width:100%}input[type=range]{width:150px}canvas.zoom{width:150px;height:150px}th,td{padding:3px 4px}}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button.on{border-color:var(--accent);color:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="t-title">NDT Inspection Station</h1>
+    <div class="sub" id="t-sub"></div>
+    <div style="margin-top:8px"><span class="badge syn" id="t-syn">100% synthetic data</span><span class="badge" id="t-offline">Offline · single HTML file · no network</span><span class="badge" id="t-author">Built by lyftium, aerospace engineer</span></div>
+  </div>
+  <div class="tabs"><button id="lang-en" class="on">EN</button><button id="lang-fr">FR</button></div>
+</header>
+<main>
+  <section class="controls">
+    <label><span id="l-cond">Acquisition condition</span><select id="cond"></select></label>
+    <label><span id="l-part">Synthetic part</span><select id="part"></select></label>
+    <label><span id="l-afn">Missed-defect risk α_FN: <b id="v-afn"></b></span><input type="range" id="afn" min="0.01" max="0.20" step="0.01"></label>
+    <label><span id="l-afp">False-reject risk α_FP: <b id="v-afp"></b></span><input type="range" id="afp" min="0.01" max="0.20" step="0.01"></label>
+    <label><span id="l-cmp">Compare with α</span><select id="cmp"><option value="">—</option></select></label>
+    <label><span id="l-va">Left view</span><select id="va"></select></label>
+    <label><span id="l-vb">Right view</span><select id="vb"></select></label>
+    <label class="check"><input type="checkbox" id="blind" checked><span id="l-blind">Blind review (hide synthetic truth)</span></label>
+    <button id="reset-alpha"></button>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <h2 id="h-part"></h2>
+      <div class="views">
+        <div class="viewbox"><h3 id="h-view-a"></h3><canvas class="part" id="cv-a"></canvas></div>
+        <div class="viewbox" id="box-b" hidden><h3 id="h-view-b"></h3><canvas class="part" id="cv-b"></canvas></div>
+      </div>
+      <div class="legend" id="legend"></div>
+      <p class="small muted" id="part-note"></p>
+    </div>
+    <div class="card">
+      <h2 id="h-zone">Zone inspector</h2>
+      <div id="zone-empty" class="muted"></div>
+      <div id="zone-detail" hidden>
+        <div class="zooms">
+          <div><canvas class="zoom" id="z-surf"></canvas><div class="small muted" id="zl-surf"></div></div>
+          <div><canvas class="zoom" id="z-map"></canvas><div class="small muted" id="zl-map"></div></div>
+        </div>
+        <dl class="kv" id="zone-kv" style="margin-top:10px"></dl>
+        <table id="feat-table" style="margin-top:8px"></table>
+        <h3 class="small muted" id="h-review" style="margin:12px 0 4px"></h3>
+        <div class="actions" id="review-actions"></div>
+        <input type="text" id="review-note" maxlength="200" style="width:100%">
+        <div class="small" id="review-state" style="margin-top:6px"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <h2 id="h-hist">Calibration score distribution and thresholds</h2>
+      <svg class="hist" id="hist" viewBox="0 0 640 230" role="img"></svg>
+      <dl class="kv" id="thr-kv"></dl>
+      <p class="small muted" id="thr-note"></p>
+    </div>
+    <div class="card">
+      <h2 id="h-metrics">Triage outcome on this synthetic condition</h2>
+      <table id="metrics"></table>
+      <p class="small muted" id="metrics-note"></p>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <h2 id="h-queue">Human review queue</h2>
+      <div class="actions">
+        <label class="check"><input type="checkbox" id="queue-all"><span id="l-queue-all">Show all conditions</span></label>
+        <label class="check"><input type="checkbox" id="queue-pending" checked><span id="l-queue-pending">Pending only</span></label>
+        <button id="next-pending"></button>
+      </div>
+      <div class="queue"><table id="queue"></table></div>
+      <p class="small muted" id="queue-note"></p>
+    </div>
+    <div class="card">
+      <h2 id="h-log">Review audit log</h2>
+      <div class="actions"><button id="export-json"></button><button id="export-csv"></button><button id="clear-log"></button></div>
+      <dl class="kv" id="log-summary"></dl>
+      <div class="log"><table id="log"></table></div>
+      <div class="note" id="limits"></div>
+    </div>
+  </section>
+</main>
+<footer id="foot"></footer>
+
+<script id="ndt-data" type="application/json">/*__NDT_STATION_DATA__*/</script>
+<script>
+(function(){
+"use strict";
+var DATA = JSON.parse(document.getElementById("ndt-data").textContent);
+var PASS="PASS_NOMINAL", REJECT="REJECT_DEFECT", ABSTAIN="ABSTAIN_HUMAN_NDT";
+var STORE_KEY = "aero-ndt-station-reviews-v1";
+var COND_ORDER = ["test_id", "test_ood_blur", "test_ood_illumination", "test_ood_rotation", "test_ood_combined"];
+
+// ---------- split-conformal calibration (port of conformal.py) ----------
+function calibrate(cal, alphaFn, alphaFp, minCalDefects){
+  minCalDefects = minCalDefects || 20;
+  var def = cal.filter(function(c){return c.defect;}).map(function(c){return c.score;}).sort(function(a,b){return a-b;});
+  var nom = cal.filter(function(c){return !c.defect;}).map(function(c){return c.score;}).sort(function(a,b){return a-b;});
+  var nDef = def.length, nNom = nom.length;
+  var kHigh = Math.min(nNom, Math.max(1, Math.ceil((nNom + 1) * (1 - alphaFp))));
+  var qNomHigh = nom[kHigh - 1];
+  var kLow = Math.floor((nDef + 1) * alphaFn);
+  function disabled(tauHigh){return {alpha_fn:alphaFn, alpha_fp:alphaFp, tau_low:-Infinity, tau_high:tauHigh, n_cal_defects:nDef, n_cal_nominal:nNom, auto_pass_enabled:false, finite_sample_fn_bound:0};}
+  if (nDef < minCalDefects || kLow <= 0) return disabled(qNomHigh);
+  var qDefLow = def[kLow - 1];
+  if (qDefLow <= nom[0]) return disabled(Math.max(qNomHigh, qDefLow));
+  var tauLow = Math.min(qDefLow, qNomHigh), tauHigh = Math.max(qDefLow, qNomHigh);
+  var enabled = tauLow < tauHigh;
+  var bound = enabled ? Math.min(1, kLow / (nDef + 1)) : 0;
+  return {alpha_fn:alphaFn, alpha_fp:alphaFp, tau_low: enabled ? tauLow : -Infinity, tau_high:tauHigh, n_cal_defects:nDef, n_cal_nominal:nNom, auto_pass_enabled:enabled, finite_sample_fn_bound: Math.round(bound*1e6)/1e6};
+}
+function decide(score, th){
+  if (!isFinite(score)) return ABSTAIN;
+  if (score >= th.tau_high) return REJECT;
+  if (th.auto_pass_enabled && score <= th.tau_low) return PASS;
+  return ABSTAIN;
+}
+function wilson(k, n){
+  if (n <= 0) return [0, 1];
+  var z = 1.959963984540054, p = k / n, z2 = z*z, den = 1 + z2/n;
+  var c = (p + z2/(2*n)) / den, m = (z/den) * Math.sqrt((p*(1-p) + z2/(4*n)) / n);
+  return [Math.max(0, c-m), Math.min(1, c+m)];
+}
+function metrics(zones, th){
+  var r = {n:zones.length, def:0, nom:0, pass:0, reject:0, abstain:0, fn:0, fp:0};
+  zones.forEach(function(z){
+    var d = decide(z.score, th);
+    if (z.defect) r.def++; else r.nom++;
+    if (d === PASS){ r.pass++; if (z.defect) r.fn++; }
+    else if (d === REJECT){ r.reject++; if (!z.defect) r.fp++; }
+    else r.abstain++;
+  });
+  r.fn_rate = r.def ? r.fn / r.def : 0;
+  r.fp_rate = r.nom ? r.fp / r.nom : 0;
+  r.abst = r.n ? r.abstain / r.n : 0;
+  r.fn_ci = wilson(r.fn, r.def);
+  return r;
+}
+
+// ---------- i18n ----------
+var T = {
+en:{title:"NDT Inspection Station",
+ sub:"Interactive surface-inspection workflow on synthetic aerospace panels: inspect a part zone by zone, compare the raw surface with anomaly maps, move the split-conformal risk levels, and disposition every flagged zone as a human reviewer would.",
+ syn:"100% synthetic data", offline:"Offline · single HTML file · no network", author:"Built by lyftium, aerospace engineer",
+ cond:"Acquisition condition", part:"Synthetic part", afn:"Missed-defect risk α_FN", afp:"False-reject risk α_FP", cmp:"Compare with", blind:"Blind review (hide synthetic truth)", reset:"Reset α to 0.05 / 0.05",
+ surface:"Surface (synthetic patch)", anomaly:"Anomaly map (dark-contrast, per zone)", scoremap:"Zone anomaly score", triageA:"Triage at current α", triageB:"Triage at comparison α",
+ zone:"Zone inspector", pick:"Click a zone on the part to inspect it.", surf:"Surface", dmap:"Anomaly map",
+ review:"Human review decision", note:"Reviewer note (optional)", confirm:"Confirm defect", clear:"Clear as nominal", reinspect:"Request re-inspection", undo:"Undo decision",
+ hist:"Calibration score distribution and thresholds", metrics:"Triage outcome on this synthetic condition",
+ queue:"Human review queue", qall:"Show all conditions", qpending:"Pending only", next:"Next pending",
+ log:"Review audit log", expj:"Export JSON", expc:"Export CSV", clearlog:"Clear log",
+ zones:"zones", defects:"synthetic defects", partnote:"Each synthetic part is a 4×4 mosaic of independently generated 32×32 inspection zones. Zones outlined in colour follow the triage decision; a purple dot marks a zone already reviewed by the human reviewer.",
+ pending:"pending", reviewed:"reviewed", truth:"Synthetic truth", hidden:"hidden (blind review)", score:"Anomaly score", decision:"Model triage", panel:"Source panel", sev:"Synthetic severity", feat:"Feature", val:"Value", zpos:"Positive z vs nominal",
+ featureNames:{dark_tail:"dark tail", max_grad:"max gradient", block_contrast:"block contrast", global_std:"global std"},
+ tauLow:"τ_low (auto-pass ceiling)", tauHigh:"τ_high (auto-reject floor)", autoPass:"Auto-pass enabled", bound:"Finite-sample FN bound k/(n+1)", disabled:"disabled (fail closed: uncertain zones go to the reviewer)",
+ thrnote:"Thresholds are recomputed in the browser from the exported calibration scores with the same split-conformal rule as conformal.py. Blue: calibration nominal patches. Orange: calibration defects.",
+ metricnote:"Computed live on the synthetic test zones of the selected condition. These are demo counts, not new benchmark claims; the reference receipt is results/ndt_eval_report.md.",
+ col:["Setting","Zones","Auto-pass","Reject","To reviewer","Missed defects (FN)","FN rate [95% Wilson]","False rejects (FP)"],
+ current:"Current", comparison:"Comparison",
+ qcols:["Condition","Part","Zone","Score","Triage","Review"], queuenote:"The queue holds every zone the model does not auto-pass (REJECT_DEFECT and ABSTAIN_HUMAN_NDT), highest score first.",
+ lcols:["#","Zone","Triage","Reviewer decision","Truth","Agrees"],
+ decisions:{confirm_defect:"Confirmed defect", clear_nominal:"Cleared as nominal", reinspect:"Re-inspection requested"},
+ agree:"yes", disagree:"no", na:"n/a", noreview:"not reviewed",
+ sum:["Reviewed","Confirmed defects","Cleared","Re-inspection","Agreement with synthetic truth (confirm/clear only)"],
+ limits:"Limits: patches are procedurally generated, not real inspection images; the scorer is a four-feature nominal baseline, not a trained neural network; conformal guarantees assume exchangeability, which the OOD conditions deliberately break, so on those conditions the reviewer queue is the safety net. Review decisions stay in this browser (localStorage) until exported.",
+ none:"none", stored:"Stored decision", reveal:"Synthetic truth revealed after review", needReview:"Decide before the truth is shown.",
+ labels:{nominal:"nominal", crack:"crack", porosity:"porosity", delamination:"delamination"},
+ dec:{PASS_NOMINAL:"auto-pass", REJECT_DEFECT:"reject (defect)", ABSTAIN_HUMAN_NDT:"abstain → human NDT"},
+ va:"Left view", vb:"Right view", views:{surface:"Surface (synthetic patches)", anomaly:"Anomaly map (dark contrast)", score:"Zone anomaly score", triage:"Triage overlay"}, legendDark:"darker than zone median", legendScore:"low score", legendScoreHi:"high score", reviewedDot:"reviewed"},
+fr:{title:"Station d'inspection CND",
+ sub:"Parcours interactif d'inspection de surface sur des panneaux aéronautiques synthétiques : inspecter une pièce zone par zone, comparer la surface brute aux cartes d'anomalie, ajuster les niveaux de risque conformes et statuer sur chaque zone signalée comme le ferait un contrôleur.",
+ syn:"Données 100 % synthétiques", offline:"Hors ligne · un seul fichier HTML · sans réseau", author:"Réalisé par lyftium, ingénieur aéronautique",
+ cond:"Condition d'acquisition", part:"Pièce synthétique", afn:"Risque de défaut manqué α_FN", afp:"Risque de faux rejet α_FP", cmp:"Comparer avec", blind:"Revue en aveugle (vérité synthétique masquée)", reset:"Réinitialiser α à 0,05 / 0,05",
+ surface:"Surface (patch synthétique)", anomaly:"Carte d'anomalie (contraste sombre, par zone)", scoremap:"Score d'anomalie par zone", triageA:"Tri au α courant", triageB:"Tri au α de comparaison",
+ zone:"Inspecteur de zone", pick:"Cliquez sur une zone de la pièce pour l'inspecter.", surf:"Surface", dmap:"Carte d'anomalie",
+ review:"Décision du contrôleur", note:"Note du contrôleur (facultatif)", confirm:"Confirmer le défaut", clear:"Lever comme nominal", reinspect:"Demander une réinspection", undo:"Annuler la décision",
+ hist:"Distribution des scores de calibration et seuils", metrics:"Résultat du tri sur cette condition synthétique",
+ queue:"File de revue humaine", qall:"Toutes les conditions", qpending:"En attente seulement", next:"Prochaine en attente",
+ log:"Journal d'audit des revues", expj:"Exporter JSON", expc:"Exporter CSV", clearlog:"Vider le journal",
+ zones:"zones", defects:"défauts synthétiques", partnote:"Chaque pièce synthétique est une mosaïque 4×4 de zones d'inspection 32×32 générées indépendamment. Le contour coloré suit la décision de tri ; un point violet marque une zone déjà revue par le contrôleur.",
+ pending:"en attente", reviewed:"revues", truth:"Vérité synthétique", hidden:"masquée (revue en aveugle)", score:"Score d'anomalie", decision:"Tri du modèle", panel:"Panneau source", sev:"Sévérité synthétique", feat:"Caractéristique", val:"Valeur", zpos:"z positif vs nominal",
+ featureNames:{dark_tail:"queue sombre", max_grad:"gradient max", block_contrast:"contraste de bloc", global_std:"écart-type global"},
+ tauLow:"τ_low (plafond d'acceptation auto)", tauHigh:"τ_high (plancher de rejet auto)", autoPass:"Acceptation auto activée", bound:"Borne FN à échantillon fini k/(n+1)", disabled:"désactivée (sécurité : les zones incertaines vont au contrôleur)",
+ thrnote:"Les seuils sont recalculés dans le navigateur à partir des scores de calibration exportés, avec la même règle conforme que conformal.py. Bleu : patches nominaux de calibration. Orange : défauts de calibration.",
+ metricnote:"Calculé en direct sur les zones de test synthétiques de la condition choisie. Ce sont des comptages de démonstration, pas de nouveaux résultats de benchmark ; le reçu de référence est results/ndt_eval_report.md.",
+ col:["Réglage","Zones","Acceptées","Rejetées","Au contrôleur","Défauts manqués (FN)","Taux FN [Wilson 95 %]","Faux rejets (FP)"],
+ current:"Courant", comparison:"Comparaison",
+ qcols:["Condition","Pièce","Zone","Score","Tri","Revue"], queuenote:"La file contient chaque zone que le modèle n'accepte pas automatiquement (REJECT_DEFECT et ABSTAIN_HUMAN_NDT), score le plus élevé d'abord.",
+ lcols:["#","Zone","Tri","Décision du contrôleur","Vérité","Accord"],
+ decisions:{confirm_defect:"Défaut confirmé", clear_nominal:"Levé comme nominal", reinspect:"Réinspection demandée"},
+ agree:"oui", disagree:"non", na:"s.o.", noreview:"non revue",
+ sum:["Revues","Défauts confirmés","Levées","Réinspection","Accord avec la vérité synthétique (confirmation/levée seulement)"],
+ limits:"Limites : les patches sont générés procéduralement, ce ne sont pas de vraies images d'inspection ; le scoreur est une référence nominale à quatre caractéristiques, pas un réseau de neurones entraîné ; les garanties conformes supposent l'échangeabilité, que les conditions hors distribution brisent volontairement, donc sur ces conditions la file du contrôleur est le filet de sécurité. Les décisions restent dans ce navigateur (localStorage) jusqu'à l'export.",
+ none:"aucune", stored:"Décision enregistrée", reveal:"Vérité synthétique révélée après revue", needReview:"Statuez avant que la vérité soit affichée.",
+ labels:{nominal:"nominal", crack:"fissure", porosity:"porosité", delamination:"délaminage"},
+ dec:{PASS_NOMINAL:"acceptée auto", REJECT_DEFECT:"rejet (défaut)", ABSTAIN_HUMAN_NDT:"abstention → contrôleur CND"},
+ va:"Vue de gauche", vb:"Vue de droite", views:{surface:"Surface (patches synthétiques)", anomaly:"Carte d'anomalie (contraste sombre)", score:"Score d'anomalie par zone", triage:"Superposition du tri"}, legendDark:"plus sombre que la médiane de la zone", legendScore:"score faible", legendScoreHi:"score élevé", reviewedDot:"revue"}
+};
+
+// ---------- state ----------
+var S = {lang:"en", cond:"test_id", part:0, zone:null, afn:DATA.default_alpha_fn, afp:DATA.default_alpha_fp, cmp:"", blind:true, va:"surface", vb:"anomaly", reviews:{}, log:[]};
+try { var saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); if (saved && saved.reviews){ S.reviews = saved.reviews; S.log = saved.log || []; } } catch(e){}
+function persist(){ try { localStorage.setItem(STORE_KEY, JSON.stringify({reviews:S.reviews, log:S.log})); } catch(e){} }
+function t(){ return T[S.lang]; }
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s).replace(/[&<>"]/g, function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];}); }
+function fmt(x, n){ if (x === null || x === undefined || !isFinite(x)) return "—"; return Number(x).toFixed(n === undefined ? 3 : n); }
+function pct(x){ return (100*x).toFixed(1) + "%"; }
+
+var zoneIndex = {};   // id -> {zone, cond, part}
+var pixels = {};      // id -> Uint8ClampedArray
+Object.keys(DATA.conditions).forEach(function(c){
+  var cd = DATA.conditions[c];
+  cd.parts.forEach(function(p, pi){ p.zones.forEach(function(id){ zoneIndex[id] = zoneIndex[id] || {}; zoneIndex[id].cond = c; zoneIndex[id].part = pi; zoneIndex[id].part_id = p.part_id; }); });
+  cd.zones.forEach(function(z){ zoneIndex[z.id].zone = z; });
+});
+function px(z){
+  if (!pixels[z.id]){
+    var bin = atob(z.px), a = new Uint8ClampedArray(bin.length);
+    for (var i=0;i<bin.length;i++) a[i] = bin.charCodeAt(i);
+    pixels[z.id] = a;
+  }
+  return pixels[z.id];
+}
+var PS = DATA.patch_size;
+function median(a){ var b = Array.prototype.slice.call(a).sort(function(x,y){return x-y;}); return b[Math.floor(b.length/2)]; }
+
+// colour ramps
+function ramp(v){ // 0..1 dark blue -> cyan -> yellow -> red
+  v = Math.max(0, Math.min(1, v));
+  var stops = [[12,20,60],[30,110,170],[80,190,160],[240,210,70],[220,60,40]];
+  var x = v*(stops.length-1), i = Math.min(stops.length-2, Math.floor(x)), f = x - i;
+  return [0,1,2].map(function(k){ return Math.round(stops[i][k] + f*(stops[i+1][k]-stops[i][k])); });
+}
+var DEC_COLOR = {}; DEC_COLOR[PASS] = [63,178,127]; DEC_COLOR[REJECT] = [229,83,75]; DEC_COLOR[ABSTAIN] = [227,160,8];
+
+var scoreMax = 0;
+Object.keys(DATA.conditions).forEach(function(c){ DATA.conditions[c].zones.forEach(function(z){ if (z.score > scoreMax) scoreMax = z.score; }); });
+DATA.calibration.forEach(function(c){ if (c.score > scoreMax) scoreMax = c.score; });
+scoreMax = Math.max(scoreMax, 1e-6);
+
+function tileImage(z, mode, th){
+  var img = new ImageData(PS, PS), p = px(z), i, r, c;
+  if (mode === "surface"){
+    for (i=0;i<p.length;i++){ img.data[4*i]=p[i]; img.data[4*i+1]=p[i]; img.data[4*i+2]=p[i]; img.data[4*i+3]=255; }
+  } else if (mode === "anomaly"){
+    var med = median(p);
+    for (i=0;i<p.length;i++){
+      var dark = Math.max(0, med - p[i]) / 255;       // darker than the zone median
+      var col = ramp(Math.min(1, dark / 0.22));
+      if (dark < 0.02){ var g = Math.round(p[i]*0.35); col = [g,g,g]; }
+      img.data[4*i]=col[0]; img.data[4*i+1]=col[1]; img.data[4*i+2]=col[2]; img.data[4*i+3]=255;
+    }
+  } else if (mode === "score"){
+    var cs = ramp(z.score / scoreMax);
+    for (i=0;i<p.length;i++){
+      var base = p[i]*0.25;
+      img.data[4*i]=Math.round(base*0.5+cs[0]*0.75); img.data[4*i+1]=Math.round(base*0.5+cs[1]*0.75); img.data[4*i+2]=Math.round(base*0.5+cs[2]*0.75); img.data[4*i+3]=255;
+    }
+  }
+  return img;
+}
+
+var GAP = 3, SCALE = 6;
+function drawPart(canvas, part, mode, th){
+  var rows = part.rows, cols = part.cols;
+  var tile = PS * SCALE;
+  canvas.width = cols*tile + (cols+1)*GAP;
+  canvas.height = rows*tile + (rows+1)*GAP;
+  var ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#0a0f14"; ctx.fillRect(0,0,canvas.width,canvas.height);
+  var off = document.createElement("canvas"); off.width = PS; off.height = PS;
+  var octx = off.getContext("2d");
+  canvas._tiles = [];
+  part.zones.forEach(function(id, k){
+    var z = zoneIndex[id].zone;
+    var r = Math.floor(k/cols), c = k%cols;
+    var x = GAP + c*(tile+GAP), y = GAP + r*(tile+GAP);
+    octx.putImageData(tileImage(z, mode === "triage" ? "surface" : mode, th), 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(off, x, y, tile, tile);
+    var d = decide(z.score, th);
+    if (mode === "triage"){
+      var dc = DEC_COLOR[d];
+      ctx.fillStyle = "rgba("+dc[0]+","+dc[1]+","+dc[2]+",0.16)"; ctx.fillRect(x, y, tile, tile);
+      ctx.fillStyle = "rgb("+dc.join(",")+")"; ctx.fillRect(x+tile-46, y+3, 42, 8);
+    }
+    var lw = (S.zone === id) ? 5 : 3;
+    var bc = (mode === "triage" || mode === "score") ? DEC_COLOR[d] : [90,110,130];
+    if (S.zone === id) bc = [79,179,255];
+    ctx.lineWidth = lw; ctx.strokeStyle = "rgb("+bc.join(",")+")";
+    ctx.strokeRect(x+lw/2, y+lw/2, tile-lw, tile-lw);
+    if (S.reviews[id]){ ctx.fillStyle = "#b48cff"; ctx.beginPath(); ctx.arc(x+tile-10, y+10, 6, 0, Math.PI*2); ctx.fill(); }
+    ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(x+2, y+tile-16, 34, 14);
+    ctx.fillStyle = "#dfe7ee"; ctx.font = "11px system-ui"; ctx.fillText(String(k+1), x+5, y+tile-5);
+    canvas._tiles.push({id:id, x:x, y:y, w:tile, h:tile});
+  });
+}
+function drawZoom(canvas, z, mode){
+  canvas.width = PS; canvas.height = PS;
+  canvas.getContext("2d").putImageData(tileImage(z, mode), 0, 0);
+}
+
+function currentThresholds(){ return calibrate(DATA.calibration, S.afn, S.afp); }
+function cmpThresholds(){ if (!S.cmp) return null; var a = S.cmp.split("/"); return calibrate(DATA.calibration, parseFloat(a[0]), parseFloat(a[1])); }
+function currentPart(){ return DATA.conditions[S.cond].parts[S.part]; }
+
+// ---------- rendering ----------
+function renderText(){
+  var L = t();
+  document.documentElement.lang = S.lang;
+  $("t-title").textContent = L.title; $("t-sub").textContent = L.sub; $("t-syn").textContent = L.syn; $("t-offline").textContent = L.offline; $("t-author").textContent = L.author;
+  $("l-cond").textContent = L.cond; $("l-part").textContent = L.part; $("l-blind").textContent = L.blind; $("reset-alpha").textContent = L.reset;
+  $("h-zone").textContent = L.zone; $("zone-empty").textContent = L.pick; $("zl-surf").textContent = L.surf; $("zl-map").textContent = L.dmap;
+  $("h-review").textContent = L.review; $("review-note").placeholder = L.note;
+  $("h-hist").textContent = L.hist; $("h-metrics").textContent = L.metrics; $("thr-note").textContent = L.thrnote; $("metrics-note").textContent = L.metricnote;
+  $("h-queue").textContent = L.queue; $("l-queue-all").textContent = L.qall; $("l-queue-pending").textContent = L.qpending; $("next-pending").textContent = L.next;
+  $("h-log").textContent = L.log; $("export-json").textContent = L.expj; $("export-csv").textContent = L.expc; $("clear-log").textContent = L.clearlog;
+  $("limits").textContent = L.limits; $("part-note").textContent = L.partnote;
+  $("lang-en").className = S.lang === "en" ? "on" : ""; $("lang-fr").className = S.lang === "fr" ? "on" : "";
+  var cs = $("cond"); cs.innerHTML = "";
+  COND_ORDER.filter(function(c){ return DATA.conditions[c]; }).forEach(function(c){ var o = document.createElement("option"); o.value = c; o.textContent = S.lang === "fr" ? DATA.conditions[c].label_fr : DATA.conditions[c].label; cs.appendChild(o); });
+  cs.value = S.cond;
+  var cmp = $("cmp"); var keep = S.cmp; cmp.innerHTML = "<option value=''>—</option>";
+  [[0.01,0.05],[0.02,0.05],[0.05,0.05],[0.10,0.05],[0.05,0.10],[0.10,0.10],[0.20,0.20]].forEach(function(a){
+    var o = document.createElement("option"); o.value = a[0].toFixed(2)+"/"+a[1].toFixed(2); o.textContent = "α_FN " + a[0].toFixed(2) + " · α_FP " + a[1].toFixed(2); cmp.appendChild(o);
+  });
+  cmp.value = keep;
+  ["va","vb"].forEach(function(id){
+    var sel = $(id); sel.innerHTML = "";
+    ["surface","anomaly","score","triage"].forEach(function(m){ var o = document.createElement("option"); o.value = m; o.textContent = L.views[m]; sel.appendChild(o); });
+    sel.value = S[id];
+  });
+  $("l-va").textContent = L.va; $("l-vb").textContent = L.vb;
+  renderParts();
+}
+function renderParts(){
+  var ps = $("part"); ps.innerHTML = "";
+  var th = currentThresholds();
+  DATA.conditions[S.cond].parts.forEach(function(p, i){
+    var flagged = p.zones.filter(function(id){ return decide(zoneIndex[id].zone.score, th) !== PASS; }).length;
+    var o = document.createElement("option"); o.value = i; o.textContent = p.part_id + " · " + p.zones.length + " " + t().zones + " · " + flagged + " → " + (S.lang === "fr" ? "revue" : "review");
+    ps.appendChild(o);
+  });
+  if (S.part >= DATA.conditions[S.cond].parts.length) S.part = 0;
+  ps.value = S.part;
+}
+function viewTitle(mode, th, side){
+  var L = t();
+  if (mode === "triage") return L.views.triage + " (α_FN " + th.alpha_fn.toFixed(2) + " · α_FP " + th.alpha_fp.toFixed(2) + ")";
+  return L.views[mode];
+}
+function renderViews(){
+  var L = t(), th = currentThresholds(), cth = cmpThresholds(), part = currentPart();
+  $("h-part").textContent = part.part_id + " · " + (S.lang === "fr" ? DATA.conditions[S.cond].label_fr : DATA.conditions[S.cond].label);
+  var left = S.va, right = S.vb, lth = th, rth = th;
+  if (cth){ left = "triage"; right = "triage"; rth = cth; }
+  $("va").disabled = !!cth; $("vb").disabled = !!cth;
+  $("h-view-a").textContent = viewTitle(left, lth);
+  drawPart($("cv-a"), part, left, lth);
+  $("box-b").hidden = false;
+  $("h-view-b").textContent = viewTitle(right, rth);
+  drawPart($("cv-b"), part, right, rth);
+  var lg = $("legend");
+  lg.innerHTML = "<span><span class='sw' style='background:rgb(30,110,170)'></span><span class='sw' style='background:rgb(240,210,70)'></span><span class='sw' style='background:rgb(220,60,40)'></span>" + esc(L.legendDark) + " / " + esc(L.legendScore) + " → " + esc(L.legendScoreHi) + "</span>" +
+    [PASS, REJECT, ABSTAIN].map(function(d){ var c = DEC_COLOR[d]; return "<span><span class='sw' style='background:rgb("+c.join(",")+")'></span>" + esc(L.dec[d]) + "</span>"; }).join("") +
+    "<span><span class='sw' style='background:#b48cff;border-radius:50%'></span>" + esc(L.reviewedDot) + "</span>";
+}
+function pill(d){ return "<span class='pill "+d+"'>" + esc(t().dec[d]) + "</span>"; }
+function renderZone(){
+  var L = t();
+  if (!S.zone){ $("zone-empty").hidden = false; $("zone-detail").hidden = true; return; }
+  $("zone-empty").hidden = true; $("zone-detail").hidden = false;
+  var z = zoneIndex[S.zone].zone, th = currentThresholds(), d = decide(z.score, th), rv = S.reviews[z.id];
+  drawZoom($("z-surf"), z, "surface"); drawZoom($("z-map"), z, "anomaly");
+  var truth;
+  if (rv || !S.blind) truth = esc(L.labels[z.label]) + (z.defect ? "" : "");
+  else truth = "<span class='muted'>" + esc(L.hidden) + "</span>";
+  var kv = [["ID", esc(z.id) + " · " + esc(zoneIndex[z.id].part_id)], [L.panel, esc(z.panel)], [L.score, fmt(z.score)], [L.decision, pill(d)]];
+  var cth = cmpThresholds();
+  if (cth) kv.push([L.comparison, pill(decide(z.score, cth))]);
+  kv.push([L.truth, truth]);
+  if (rv || !S.blind) kv.push([L.sev, z.defect ? fmt(z.severity, 2) : "—"]);
+  $("zone-kv").innerHTML = kv.map(function(r){ return "<dt>"+esc(r[0])+"</dt><dd>"+r[1]+"</dd>"; }).join("");
+  var rows = "<tr><th>"+esc(L.feat)+"</th><th>"+esc(L.val)+"</th><th>"+esc(L.zpos)+"</th><th></th></tr>";
+  DATA.feature_names.forEach(function(f, i){
+    var zz = z.z[i], w = Math.min(100, zz / 8 * 100);
+    rows += "<tr><td>"+esc(L.featureNames[f] || f)+"</td><td>"+fmt(z.features[i], 4)+"</td><td>"+fmt(zz, 2)+"</td><td style='width:35%'><div class='bar'><span style='width:"+w+"%'></span></div></td></tr>";
+  });
+  $("feat-table").innerHTML = rows;
+  var acts = $("review-actions"); acts.innerHTML = "";
+  [["confirm_defect","primary"],["clear_nominal",""],["reinspect",""]].forEach(function(a){
+    var b = document.createElement("button"); b.textContent = a[0] === "confirm_defect" ? L.confirm : a[0] === "clear_nominal" ? L.clear : L.reinspect; if (a[1]) b.className = a[1];
+    b.onclick = function(){ review(z.id, a[0]); }; acts.appendChild(b);
+  });
+  if (rv){ var u = document.createElement("button"); u.textContent = L.undo; u.onclick = function(){ undo(z.id); }; acts.appendChild(u); }
+  $("review-state").innerHTML = rv ? esc(L.stored) + ": <b>" + esc(L.decisions[rv.decision]) + "</b>" + (rv.note ? " · " + esc(rv.note) : "") + " · " + esc(L.reveal) + ": " + esc(L.labels[z.label]) : (S.blind ? "<span class='muted'>" + esc(L.needReview) + "</span>" : "");
+}
+function agrees(rv, z){
+  if (rv.decision === "confirm_defect") return z.defect;
+  if (rv.decision === "clear_nominal") return !z.defect;
+  return null;
+}
+function review(id, decision){
+  var z = zoneIndex[id].zone, th = currentThresholds();
+  var entry = {zone:id, cond:zoneIndex[id].cond, part:zoneIndex[id].part_id, score:z.score, triage:decide(z.score, th), alpha_fn:S.afn, alpha_fp:S.afp, decision:decision, note:($("review-note").value || "").trim(), blind:S.blind, at:new Date().toISOString()};
+  entry.truth = z.label;
+  var a = agrees(entry, z); entry.agrees = a;
+  S.reviews[id] = entry; S.log.push(entry); $("review-note").value = "";
+  persist(); renderAll();
+}
+function undo(id){
+  delete S.reviews[id];
+  S.log.push({zone:id, decision:"undo", at:new Date().toISOString()});
+  persist(); renderAll();
+}
+function renderHist(){
+  var L = t(), th = currentThresholds(), cth = cmpThresholds();
+  var W = 640, H = 230, ml = 36, mr = 10, mt = 12, mb = 28, bins = 48;
+  var xmax = scoreMax * 1.02;
+  var hn = new Array(bins).fill(0), hd = new Array(bins).fill(0);
+  DATA.calibration.forEach(function(c){ var b = Math.min(bins-1, Math.floor(c.score / xmax * bins)); if (c.defect) hd[b]++; else hn[b]++; });
+  var ymax = Math.max.apply(null, hn.concat(hd)) || 1;
+  var X = function(s){ return ml + (W-ml-mr) * Math.min(s, xmax) / xmax; };
+  var Y = function(v){ return mt + (H-mt-mb) * (1 - v / ymax); };
+  var s = "";
+  var bw = (W-ml-mr)/bins;
+  for (var i=0;i<bins;i++){
+    s += "<rect x='"+(ml+i*bw)+"' y='"+Y(hn[i])+"' width='"+(bw*0.48)+"' height='"+(Y(0)-Y(hn[i]))+"' fill='#4fb3ff' opacity='0.85'/>";
+    s += "<rect x='"+(ml+i*bw+bw*0.5)+"' y='"+Y(hd[i])+"' width='"+(bw*0.48)+"' height='"+(Y(0)-Y(hd[i]))+"' fill='#e38b3a' opacity='0.85'/>";
+  }
+  // test scores rug for current condition
+  DATA.conditions[S.cond].zones.forEach(function(z){ s += "<line x1='"+X(z.score)+"' x2='"+X(z.score)+"' y1='"+(Y(0)+2)+"' y2='"+(Y(0)+7)+"' stroke='"+(z.defect ? "#e38b3a" : "#4fb3ff")+"' opacity='0.55'/>"; });
+  function vline(x, color, label, dash, y){ if (!isFinite(x)) return ""; var xx = X(x); return "<line x1='"+xx+"' x2='"+xx+"' y1='"+mt+"' y2='"+Y(0)+"' stroke='"+color+"' stroke-width='2'"+(dash ? " stroke-dasharray='5 4'" : "")+"/>" + (label ? "<text x='"+(xx+3)+"' y='"+y+"' fill='"+color+"' font-size='11'>"+label+"</text>" : ""); }
+  if (th.auto_pass_enabled) s += vline(th.tau_low, "#3fb27f", "τ_low " + fmt(th.tau_low, 2), false, mt+12);
+  s += vline(th.tau_high, "#e5534b", "τ_high " + fmt(th.tau_high, 2), false, mt+26);
+  if (cth){ if (cth.auto_pass_enabled) s += vline(cth.tau_low, "#3fb27f", "", true); s += vline(cth.tau_high, "#e5534b", "", true); }
+  s += "<line x1='"+ml+"' x2='"+(W-mr)+"' y1='"+Y(0)+"' y2='"+Y(0)+"' stroke='#2a3949'/>";
+  for (var k=0;k<=5;k++){ var v = xmax*k/5; s += "<text x='"+X(v)+"' y='"+(H-6)+"' fill='#93a4b5' font-size='11' text-anchor='middle'>"+v.toFixed(1)+"</text>"; }
+  s += "<text x='"+(ml-6)+"' y='"+(Y(ymax)+4)+"' fill='#93a4b5' font-size='11' text-anchor='end'>"+ymax+"</text>";
+  $("hist").innerHTML = s;
+  var kv = [[L.tauLow, th.auto_pass_enabled ? fmt(th.tau_low) : L.disabled], [L.tauHigh, fmt(th.tau_high)], [L.autoPass, th.auto_pass_enabled ? "yes" : "no"], [L.bound, fmt(th.finite_sample_fn_bound, 4)], ["n_cal_defects / n_cal_nominal", th.n_cal_defects + " / " + th.n_cal_nominal]];
+  if (cth) kv.push([L.comparison + " τ_low / τ_high", (cth.auto_pass_enabled ? fmt(cth.tau_low) : "—") + " / " + fmt(cth.tau_high)]);
+  $("thr-kv").innerHTML = kv.map(function(r){ return "<dt>"+esc(r[0])+"</dt><dd>"+esc(r[1])+"</dd>"; }).join("");
+}
+function renderMetrics(){
+  var L = t(), zones = DATA.conditions[S.cond].zones, th = currentThresholds(), cth = cmpThresholds();
+  var rows = "<tr>" + L.col.map(function(c){ return "<th>"+esc(c)+"</th>"; }).join("") + "</tr>";
+  function line(name, tt){ var m = metrics(zones, tt); return "<tr><td>"+esc(name)+"</td><td>"+m.n+"</td><td>"+m.pass+"</td><td>"+m.reject+"</td><td>"+m.abstain+"</td><td>"+m.fn+" / "+m.def+"</td><td>"+pct(m.fn_rate)+" ["+pct(m.fn_ci[0])+", "+pct(m.fn_ci[1])+"]</td><td>"+m.fp+" / "+m.nom+" ("+pct(m.fp_rate)+")</td></tr>"; }
+  rows += line(L.current + " · α_FN " + S.afn.toFixed(2) + " · α_FP " + S.afp.toFixed(2), th);
+  if (cth) rows += line(L.comparison + " · α_FN " + cth.alpha_fn.toFixed(2) + " · α_FP " + cth.alpha_fp.toFixed(2), cth);
+  $("metrics").innerHTML = rows;
+}
+function queueItems(){
+  var th = currentThresholds(), all = $("queue-all").checked, pend = $("queue-pending").checked, out = [];
+  COND_ORDER.filter(function(c){ return DATA.conditions[c]; }).forEach(function(c){
+    if (!all && c !== S.cond) return;
+    DATA.conditions[c].zones.forEach(function(z){
+      var d = decide(z.score, th);
+      if (d === PASS) return;
+      if (pend && S.reviews[z.id]) return;
+      out.push({z:z, d:d, c:c});
+    });
+  });
+  out.sort(function(a,b){ return b.z.score - a.z.score; });
+  return out;
+}
+function renderQueue(){
+  var L = t(), items = queueItems();
+  var html = "<tr>" + L.qcols.map(function(c){ return "<th>"+esc(c)+"</th>"; }).join("") + "</tr>";
+  items.forEach(function(it){
+    var rv = S.reviews[it.z.id];
+    html += "<tr data-id='"+esc(it.z.id)+"' class='"+(S.zone === it.z.id ? "sel" : "")+"'><td>"+esc(S.lang === "fr" ? DATA.conditions[it.c].label_fr : DATA.conditions[it.c].label)+"</td><td>"+esc(zoneIndex[it.z.id].part_id)+"</td><td>"+esc(it.z.id)+"</td><td>"+fmt(it.z.score, 2)+"</td><td>"+pill(it.d)+"</td><td>"+(rv ? esc(L.decisions[rv.decision]) : "<span class='muted'>"+esc(L.pending)+"</span>")+"</td></tr>";
+  });
+  if (!items.length) html += "<tr><td colspan='6' class='muted'>"+esc(L.none)+"</td></tr>";
+  $("queue").innerHTML = html;
+  $("queue-note").textContent = L.queuenote;
+  Array.prototype.forEach.call($("queue").querySelectorAll("tr[data-id]"), function(tr){ tr.onclick = function(){ selectZone(tr.getAttribute("data-id"), true); }; });
+}
+function renderLog(){
+  var L = t();
+  var ids = Object.keys(S.reviews), cnt = {confirm_defect:0, clear_nominal:0, reinspect:0}, ag = 0, judged = 0;
+  ids.forEach(function(id){ var rv = S.reviews[id]; cnt[rv.decision]++; if (rv.agrees !== null && rv.agrees !== undefined){ judged++; if (rv.agrees) ag++; } });
+  var vals = [ids.length, cnt.confirm_defect, cnt.clear_nominal, cnt.reinspect, judged ? ag + " / " + judged + " (" + pct(ag/judged) + ")" : "—"];
+  $("log-summary").innerHTML = L.sum.map(function(s, i){ return "<dt>"+esc(s)+"</dt><dd>"+esc(vals[i])+"</dd>"; }).join("");
+  var html = "<tr>" + L.lcols.map(function(c){ return "<th>"+esc(c)+"</th>"; }).join("") + "</tr>";
+  S.log.slice().reverse().forEach(function(e, i){
+    if (e.decision === "undo"){ html += "<tr><td>"+(S.log.length-i)+"</td><td>"+esc(e.zone)+"</td><td></td><td>undo</td><td></td><td></td></tr>"; return; }
+    html += "<tr><td>"+(S.log.length-i)+"</td><td>"+esc(e.zone)+"</td><td>"+pill(e.triage)+"</td><td>"+esc(L.decisions[e.decision])+(e.note ? " · "+esc(e.note) : "")+"</td><td>"+esc(L.labels[e.truth] || e.truth)+"</td><td>"+(e.agrees === null ? esc(L.na) : e.agrees ? esc(L.agree) : esc(L.disagree))+"</td></tr>";
+  });
+  $("log").innerHTML = html;
+}
+function renderAll(){
+  $("v-afn").textContent = S.afn.toFixed(2); $("v-afp").textContent = S.afp.toFixed(2);
+  renderParts(); renderViews(); renderZone(); renderHist(); renderMetrics(); renderQueue(); renderLog();
+  $("foot").textContent = "aero-ndt-anomaly-eval · seed " + DATA.seed + " · dataset sha256 " + DATA.dataset_fingerprint_sha256.slice(0, 16) + "… · " + DATA.schema_version;
+}
+function selectZone(id, jump){
+  S.zone = id;
+  if (jump){ S.cond = zoneIndex[id].cond; S.part = zoneIndex[id].part; $("cond").value = S.cond; }
+  renderAll();
+  if (jump) $("h-zone").scrollIntoView({behavior:"smooth", block:"start"});
+}
+function canvasClick(ev){
+  var cv = ev.currentTarget, rect = cv.getBoundingClientRect();
+  var x = (ev.clientX - rect.left) * cv.width / rect.width, y = (ev.clientY - rect.top) * cv.height / rect.height;
+  (cv._tiles || []).forEach(function(tl){ if (x >= tl.x && x <= tl.x+tl.w && y >= tl.y && y <= tl.y+tl.h) selectZone(tl.id, false); });
+}
+function download(name, text, type){
+  var blob = new Blob([text], {type:type}), a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function exportPayload(){
+  return {schema:"aero-ndt-station-review-log.v1", synthetic_only:true, dataset_fingerprint_sha256:DATA.dataset_fingerprint_sha256, exported_at:new Date().toISOString(), reviews:S.reviews, log:S.log};
+}
+
+// ---------- events ----------
+$("cond").onchange = function(){ S.cond = this.value; S.part = 0; S.zone = null; renderAll(); };
+$("part").onchange = function(){ S.part = parseInt(this.value, 10); S.zone = null; renderAll(); };
+$("afn").oninput = function(){ S.afn = parseFloat(this.value); renderAll(); };
+$("afp").oninput = function(){ S.afp = parseFloat(this.value); renderAll(); };
+$("cmp").onchange = function(){ S.cmp = this.value; renderAll(); };
+$("va").onchange = function(){ S.va = this.value; renderAll(); };
+$("vb").onchange = function(){ S.vb = this.value; renderAll(); };
+$("blind").onchange = function(){ S.blind = this.checked; renderAll(); };
+$("reset-alpha").onclick = function(){ S.afn = DATA.default_alpha_fn; S.afp = DATA.default_alpha_fp; $("afn").value = S.afn; $("afp").value = S.afp; renderAll(); };
+$("queue-all").onchange = renderQueue; $("queue-pending").onchange = renderQueue;
+$("next-pending").onclick = function(){ var was = $("queue-pending").checked; $("queue-pending").checked = true; var items = queueItems(); $("queue-pending").checked = was; var nx = items.filter(function(it){ return it.z.id !== S.zone; })[0]; if (nx) selectZone(nx.z.id, true); renderQueue(); };
+$("cv-a").onclick = canvasClick; $("cv-b").onclick = canvasClick;
+$("lang-en").onclick = function(){ S.lang = "en"; renderText(); renderAll(); };
+$("lang-fr").onclick = function(){ S.lang = "fr"; renderText(); renderAll(); };
+$("export-json").onclick = function(){ download("ndt-review-log.json", JSON.stringify(exportPayload(), null, 2), "application/json"); };
+$("export-csv").onclick = function(){
+  var cols = ["at","zone","cond","part","score","triage","alpha_fn","alpha_fp","decision","note","blind","truth","agrees"];
+  var lines = [cols.join(",")];
+  S.log.forEach(function(e){ lines.push(cols.map(function(c){ var v = e[c]; if (v === undefined || v === null) v = ""; return '"' + String(v).replace(/"/g, '""') + '"'; }).join(",")); });
+  download("ndt-review-log.csv", lines.join("\n") + "\n", "text/csv");
+};
+$("clear-log").onclick = function(){ S.reviews = {}; S.log = []; persist(); renderAll(); };
+
+$("afn").value = S.afn; $("afp").value = S.afp;
+(function(){
+  var th0 = currentThresholds(), parts = DATA.conditions[S.cond].parts;
+  for (var i=0;i<parts.length;i++){
+    var f = parts[i].zones.filter(function(id){ return decide(zoneIndex[id].zone.score, th0) !== PASS; });
+    if (f.length){ S.part = i; S.zone = f[0]; break; }
+  }
+})();
+renderText(); renderAll();
+window.NDTStation = {calibrate:calibrate, decide:decide, metrics:metrics, data:DATA, state:S, selectZone:selectZone, review:review};
+})();
+</script>
+</body>
+</html>
