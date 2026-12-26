@@ -6,15 +6,19 @@ Safety-critical aerospace NDT has asymmetric error costs:
 
 Given calibration scores on held-out defects (S_def, size n_def) and nominal
 patches (S_nom, size n_nom):
-- ``tau_low`` is the finite-sample lower conformal threshold on S_def at risk
-  level ``alpha_fn``: k = floor((n_def + 1) * alpha_fn). If k == 0, ``tau_low``
-  is set to -inf (fail-closed: zero automatic passes allowed).
-- ``tau_high`` is the finite-sample upper conformal threshold on S_nom at risk
-  level ``alpha_fp``: k = ceil((n_nom + 1) * (1 - alpha_fp)).
-- Decision rule (fail-closed):
+- ``q_def_low`` is the finite-sample lower conformal quantile on S_def at risk
+  level ``alpha_fn``: k_low = floor((n_def + 1) * alpha_fn). Any score <= q_def_low
+  satisfies P(defect passes) <= alpha_fn under exchangeability.
+- ``q_nom_high`` is the finite-sample upper conformal quantile on S_nom at risk
+  level ``alpha_fp``: k_high = ceil((n_nom + 1) * (1 - alpha_fp)). Any score >= q_nom_high
+  satisfies P(nominal rejected) <= alpha_fp under exchangeability.
+- Safe 3-way triage bands:
+    * ``tau_low = min(q_def_low, q_nom_high)`` (auto-pass ceiling, disabled if
+      n_def < min_cal_defects, k_low <= 0, or q_def_low <= min(S_nom) inversion)
+    * ``tau_high = max(q_def_low, q_nom_high)`` (auto-reject floor)
     * score >= tau_high -> REJECT_DEFECT
-    * score <= tau_low (strictly when tau_low < tau_high and n_def >= min_cal_defects) -> PASS_NOMINAL
-    * otherwise -> ABSTAIN_HUMAN_NDT
+    * auto_pass_enabled and score <= tau_low -> PASS_NOMINAL
+    * otherwise (gap/overlap band or non-finite score) -> ABSTAIN_HUMAN_NDT
 """
 
 from __future__ import annotations
@@ -105,19 +109,39 @@ def calibrate_split_conformal(
     if n_def == 0 or n_nom == 0:
         raise ValueError("Calibration split must contain both defective and nominal samples")
 
-    # Upper threshold on nominal scores for REJECT_DEFECT
     k_high = min(n_nom, max(1, math.ceil((n_nom + 1) * (1.0 - alpha_fp))))
-    tau_high = nom_scores[k_high - 1]
+    q_nom_high = nom_scores[k_high - 1]
 
-    # Lower threshold on defect scores for PASS_NOMINAL (fail-closed if insufficient n_def)
     k_low = math.floor((n_def + 1) * alpha_fn)
     if n_def < min_cal_defects or k_low <= 0:
-        tau_low = float("-inf")
-        auto_pass_enabled = False
-    else:
-        tau_low = def_scores[k_low - 1]
-        auto_pass_enabled = tau_low < tau_high
+        return ConformalThresholds(
+            alpha_fn=alpha_fn,
+            alpha_fp=alpha_fp,
+            tau_low=float("-inf"),
+            tau_high=q_nom_high,
+            n_cal_defects=n_def,
+            n_cal_nominal=n_nom,
+            auto_pass_enabled=False,
+            finite_sample_fn_bound=0.0,
+        )
 
+    q_def_low = def_scores[k_low - 1]
+    # Fail closed if defects score at or below the lowest nominal sample (inverted/uninformative scorer).
+    if q_def_low <= nom_scores[0]:
+        return ConformalThresholds(
+            alpha_fn=alpha_fn,
+            alpha_fp=alpha_fp,
+            tau_low=float("-inf"),
+            tau_high=max(q_nom_high, q_def_low),
+            n_cal_defects=n_def,
+            n_cal_nominal=n_nom,
+            auto_pass_enabled=False,
+            finite_sample_fn_bound=0.0,
+        )
+
+    tau_low = min(q_def_low, q_nom_high)
+    tau_high = max(q_def_low, q_nom_high)
+    auto_pass_enabled = tau_low < tau_high
     finite_bound = min(1.0, k_low / (n_def + 1)) if auto_pass_enabled else 0.0
     return ConformalThresholds(
         alpha_fn=alpha_fn,

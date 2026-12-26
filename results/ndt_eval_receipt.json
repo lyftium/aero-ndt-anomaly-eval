@@ -1,0 +1,206 @@
+{
+  "ci_gate": {
+    "checks": [
+      {
+        "check": "id_fn_rate_within_budget",
+        "limit": 0.08,
+        "passed": true,
+        "value": 0.0
+      },
+      {
+        "check": "test_ood_blur_fn_rate_within_budget",
+        "limit": 0.15,
+        "passed": true,
+        "value": 0.0
+      },
+      {
+        "check": "test_ood_illumination_fn_rate_within_budget",
+        "limit": 0.15,
+        "passed": true,
+        "value": 0.0
+      },
+      {
+        "check": "test_ood_rotation_fn_rate_within_budget",
+        "limit": 0.15,
+        "passed": true,
+        "value": 0.0
+      },
+      {
+        "check": "test_ood_combined_fn_rate_within_budget",
+        "limit": 0.15,
+        "passed": true,
+        "value": 0.0
+      }
+    ],
+    "passed": true
+  },
+  "conformal": {
+    "alpha_fn": 0.05,
+    "alpha_fp": 0.05,
+    "auto_pass_enabled": true,
+    "finite_sample_fn_bound": 0.043956,
+    "n_cal_defects": 90,
+    "n_cal_nominal": 80,
+    "tau_high": 38.342876,
+    "tau_low": 1.364679
+  },
+  "dataset_fingerprint_sha256": "561fec347216cc2f8171cdb5d1e09cdcdd099b9a4e105568e51678bafb7b9dd7",
+  "detector_baseline": {
+    "block_contrast": {
+      "mean": 0.023958,
+      "std": 0.00452
+    },
+    "dark_tail": {
+      "mean": 0.041101,
+      "std": 0.001481
+    },
+    "global_std": {
+      "mean": 0.025187,
+      "std": 0.000598
+    },
+    "max_grad": {
+      "mean": 0.067643,
+      "std": 0.002804
+    }
+  },
+  "hardware": {
+    "device": "cpu",
+    "machine": "x86_64",
+    "python": "3.13.5"
+  },
+  "metrics": {
+    "test_id": {
+      "abstention_rate": 0.017647,
+      "auto_decision_coverage": 0.982353,
+      "defect_recall_incl_abstain": 1.0,
+      "false_negatives": 0,
+      "false_positives": 0,
+      "fn_rate": 0.0,
+      "fn_rate_ci95": [
+        0.0,
+        0.040936
+      ],
+      "fp_rate": 0.0,
+      "fp_rate_ci95": [
+        0.0,
+        0.045818
+      ],
+      "n_abstain": 3,
+      "n_defects": 90,
+      "n_nominal": 80,
+      "n_pass": 77,
+      "n_reject": 90,
+      "n_total": 170,
+      "split": "test_id"
+    },
+    "test_ood_blur": {
+      "abstention_rate": 0.270588,
+      "auto_decision_coverage": 0.729412,
+      "defect_recall_incl_abstain": 1.0,
+      "false_negatives": 0,
+      "false_positives": 0,
+      "fn_rate": 0.0,
+      "fn_rate_ci95": [
+        0.0,
+        0.040936
+      ],
+      "fp_rate": 0.0,
+      "fp_rate_ci95": [
+        0.0,
+        0.045818
+      ],
+      "n_abstain": 46,
+      "n_defects": 90,
+      "n_nominal": 80,
+      "n_pass": 80,
+      "n_reject": 44,
+      "n_total": 170,
+      "split": "test_ood_blur"
+    },
+    "test_ood_combined": {
+      "abstention_rate": 0.664706,
+      "auto_decision_coverage": 0.335294,
+      "defect_recall_incl_abstain": 1.0,
+      "false_negatives": 0,
+      "false_positives": 0,
+      "fn_rate": 0.0,
+      "fn_rate_ci95": [
+        0.0,
+        0.040936
+      ],
+      "fp_rate": 0.0,
+      "fp_rate_ci95": [
+        0.0,
+        0.045818
+      ],
+      "n_abstain": 113,
+      "n_defects": 90,
+      "n_nominal": 80,
+      "n_pass": 14,
+      "n_reject": 43,
+      "n_total": 170,
+      "split": "test_ood_combined"
+    },
+    "test_ood_illumination": {
+      "abstention_rate": 0.452941,
+      "auto_decision_coverage": 0.547059,
+      "defect_recall_incl_abstain": 1.0,
+      "false_negatives": 0,
+      "false_positives": 0,
+      "fn_rate": 0.0,
+      "fn_rate_ci95": [
+        0.0,
+        0.040936
+      ],
+      "fp_rate": 0.0,
+      "fp_rate_ci95": [
+        0.0,
+        0.045818
+      ],
+      "n_abstain": 77,
+      "n_defects": 90,
+      "n_nominal": 80,
+      "n_pass": 7,
+      "n_reject": 86,
+      "n_total": 170,
+      "split": "test_ood_illumination"
+    },
+    "test_ood_rotation": {
+      "abstention_rate": 0.023529,
+      "auto_decision_coverage": 0.976471,
+      "defect_recall_incl_abstain": 1.0,
+      "false_negatives": 0,
+      "false_positives": 0,
+      "fn_rate": 0.0,
+      "fn_rate_ci95": [
+        0.0,
+        0.040936
+      ],
+      "fp_rate": 0.0,
+      "fp_rate_ci95": [
+        0.0,
+        0.045818
+      ],
+      "n_abstain": 4,
+      "n_defects": 90,
+      "n_nominal": 80,
+      "n_pass": 77,
+      "n_reject": 89,
+      "n_total": 170,
+      "split": "test_ood_rotation"
+    }
+  },
+  "runtime_ms": 1301.81,
+  "schema_version": "aero-ndt-eval.v1",
+  "seed": 20261226,
+  "split_sizes": {
+    "cal": 170,
+    "test_id": 170,
+    "test_ood_blur": 170,
+    "test_ood_combined": 170,
+    "test_ood_illumination": 170,
+    "test_ood_rotation": 170,
+    "train": 120
+  },
+  "synthetic_only": true
+}
