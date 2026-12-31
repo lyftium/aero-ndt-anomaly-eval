@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Edge distillation explorer — PTQ vs QAT</title>
+<style>
+:root { color-scheme: dark; --bg:#0d1420; --panel:#152033; --line:#2b3b54; --text:#e8eef7; --muted:#a8b6ca; --accent:#65c7ff; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width:1240px; margin:auto; padding:28px 18px 48px; }
+h1 { margin:0 0 6px; font-size:30px; } h2 { margin:0 0 14px; font-size:19px; }
+p { margin:6px 0; } .muted { color:var(--muted); }
+section { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px; margin-top:18px; }
+#banner { margin-top:18px; padding:14px 16px; border-radius:10px; font-weight:650; border:1px solid #c99b32; background:#3a2d10; color:#ffe7a3; }
+#banner.loaded { border-color:#367fa8; background:#102e42; color:#cdeeff; }
+#error { display:none; margin-top:10px; padding:10px 12px; border-radius:8px; background:#45202a; color:#ffd4d9; }
+.controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:16px; align-items:end; }
+label { display:block; font-weight:600; margin-bottom:5px; }
+input[type=range], select, input[type=text] { width:100%; }
+select, input[type=text], button { background:#0d1420; color:var(--text); border:1px solid #405575; border-radius:7px; padding:8px 10px; font:inherit; }
+button { cursor:pointer; } button:hover { border-color:var(--accent); }
+.tablewrap { overflow-x:auto; }
+table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+th,td { padding:10px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; white-space:nowrap; }
+th { color:var(--muted); font-size:13px; }
+.sub { display:block; color:var(--muted); font-size:12px; }
+.charts { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:16px; }
+.chart { border:1px solid var(--line); border-radius:10px; padding:14px; }
+.chart h3 { font-size:15px; margin:0 0 10px; }
+.barrow { display:grid; grid-template-columns:125px 1fr 85px; gap:8px; align-items:center; margin:8px 0; font-size:13px; }
+.track { height:12px; background:#0d1420; border-radius:6px; overflow:hidden; }
+.fill { height:100%; border-radius:6px; }
+input[type=file] { max-width:100%; color:var(--text); }
+@media(max-width:600px) { .charts { grid-template-columns:1fr; } .barrow { grid-template-columns:100px 1fr 70px; } h1 { font-size:24px; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Edge distillation explorer</h1>
+<p class="muted">Comparaison hors ligne : teacher, student FP32, student INT8 PTQ et student INT8 QAT. Aucun fichier n'est envoyé sur le réseau.</p>
+</header>
+<div id="banner" role="status"></div>
+<div id="error" role="alert"></div>
+
+<section>
+<h2>Données et seuils conformes</h2>
+<div class="controls">
+<div><label for="file">Charger le JSON de aero-ndt-distill</label><input id="file" type="file" accept=".json,application/json"></div>
+<div><label for="split">Jeu d'évaluation</label><select id="split"></select></div>
+<div><label for="afn">Alpha FN : <output id="afn-out"></output></label><input id="afn" type="range" min="0.001" max="0.499" step="0.001" value="0.05"></div>
+<div><label for="afp">Alpha FP : <output id="afp-out"></output></label><input id="afp" type="range" min="0.001" max="0.499" step="0.001" value="0.05"></div>
+</div>
+<p class="muted">Les seuils de chaque modèle sont recalculés dans le navigateur à partir des scores de calibration exportés. Les latences restent celles du fichier.</p>
+<div class="controls" style="margin-top:12px">
+<div><button id="reset-alpha" type="button">Rétablir les alphas du fichier</button></div>
+<div><button id="reset-demo" type="button">Revenir à l'exemple illustratif</button></div>
+</div>
+</section>
+
+<section>
+<h2 id="comparison-title">Comparaison des quatre modèles</h2>
+<div class="tablewrap"><table id="comparison"></table></div>
+<p class="muted">FN : défaut recevant PASS_NOMINAL, rapporté aux défauts. FP : pièce nominale recevant REJECT_DEFECT, rapportée aux pièces nominales. Intervalles de Wilson à 95 %. Taille : charge utile binaire du modèle.</p>
+<p class="muted" id="latency-note"></p>
+</section>
+
+<section>
+<h2>Vue graphique</h2>
+<div class="charts" id="charts"></div>
+</section>
+
+<section>
+<h2>Tous les jeux d'évaluation</h2>
+<div class="tablewrap"><table id="all-splits"></table></div>
+</section>
+
+<section>
+<h2>Vérifier une décision de triage</h2>
+<div class="controls">
+<div><label for="probe">Score à tester</label><input id="probe" type="text" value="0" autocomplete="off"></div>
+</div>
+<p class="muted">Les scores ne sont pas nécessairement comparables entre modèles. Une valeur non finie ou vide entraîne toujours ABSTAIN_HUMAN_NDT.</p>
+<div class="tablewrap"><table id="probe-table"></table></div>
+</section>
+<p class="muted">Les garanties conformes supposent des données échangeables avec le jeu de calibration ; elles ne sont pas garanties hors distribution. Ce projet utilise des données synthétiques.</p>
+</main>
+<script>
+
+"use strict";
+const ORDER = ["teacher", "student_fp32", "student_ptq", "student_qat"];
+const COLORS = ["#65c7ff", "#b69cff", "#ffbd69", "#65d6a6"];
+const PASS = "PASS_NOMINAL", REJECT = "REJECT_DEFECT", ABSTAIN = "ABSTAIN_HUMAN_NDT";
+const $ = id => document.getElementById(id);
+
+// Entirely invented values for demonstrating the interface. Not the output of a run.
+function illustrativeExample() {
+  const splits = ["test_id", "test_ood_blur", "test_ood_illumination", "test_ood_rotation", "test_ood_combined"];
+  const samples = {};
+  for (const split of ["cal", ...splits]) {
+    samples[split] = [];
+    for (let i = 0; i < 40; i++) samples[split].push({label:"nominal", defect:false});
+    for (let i = 0; i < 40; i++) samples[split].push({label:"crack", defect:true});
+  }
+  const labels = ["Teacher MLP", "Student FP32", "Student INT8 PTQ", "Student INT8 QAT"];
+  const params = [3000, 260, 260, 260];
+  const sizes = [12000, 1040, 300, 300];
+  const latencies = [2.0, 0.5, 0.6, 0.6];
+  const models = {};
+  ORDER.forEach((name, k) => {
+    const scores = {};
+    Object.keys(samples).forEach((split, si) => {
+      scores[split] = samples[split].map((s, i) => {
+        const u = ((i * 17 + si * 7 + k * 3) % 40) / 39;
+        const noise = 0.25 * k + (split === "cal" ? 0 : 0.35 * si);
+        return s.defect ? 1.0 + 3.0 * u - 0.45 * noise : -3.0 + 3.0 * u + 0.45 * noise;
+      });
+    });
+    models[name] = {
+      label: labels[k],
+      precision: k < 2 ? "float32" : "int8",
+      parameters: params[k],
+      size_bytes: sizes[k],
+      latency: {mean_ms:latencies[k], median_ms:latencies[k], p95_ms:latencies[k], runtime:"illustrative"},
+      scores: scores
+    };
+  });
+  return {
+    schema_version:"aero-ndt-distill.v1",
+    data_status:"illustrative",
+    synthetic_only:true,
+    config:{alpha_fn:0.05, alpha_fp:0.05, distill_alpha:0.7, temperature:2.0},
+    min_cal_defects:20,
+    model_order:ORDER.slice(),
+    eval_splits:splits,
+    samples:samples,
+    models:models
+  };
+}
+
+const finite = v => typeof v === "number" && Number.isFinite(v);
+const validScore = v => v === null || finite(v);
+const object = v => v !== null && typeof v === "object" && !Array.isArray(v);
+
+function requireCondition(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function validate(data) {
+  requireCondition(object(data) && data.schema_version === "aero-ndt-distill.v1",
+    "Schéma non reconnu : aero-ndt-distill.v1 attendu.");
+  requireCondition(data.data_status === "measured" || data.data_status === "illustrative",
+    "Champ data_status invalide.");
+  requireCondition(object(data.config) &&
+    finite(data.config.alpha_fn) && finite(data.config.alpha_fp) &&
+    data.config.alpha_fn > 0 && data.config.alpha_fn < 0.5 &&
+    data.config.alpha_fp > 0 && data.config.alpha_fp < 0.5,
+    "Alphas conformes invalides.");
+  requireCondition(Number.isInteger(data.min_cal_defects) && data.min_cal_defects >= 0,
+    "Nombre minimal de défauts de calibration invalide.");
+  requireCondition(Array.isArray(data.eval_splits) && data.eval_splits.length > 0 &&
+    new Set(data.eval_splits).size === data.eval_splits.length &&
+    data.eval_splits.every(s => typeof s === "string" && s !== "cal" && /^[A-Za-z0-9_-]+$/.test(s) &&
+      !["__proto__", "constructor", "prototype"].includes(s)),
+    "Liste des jeux d'évaluation invalide.");
+  requireCondition(object(data.samples) && object(data.models), "Échantillons ou modèles absents.");
+  for (const split of ["cal", ...data.eval_splits]) {
+    const rows = Object.prototype.hasOwnProperty.call(data.samples, split) ? data.samples[split] : null;
+    requireCondition(Array.isArray(rows) && rows.length > 0 &&
+      rows.every(r => object(r) && typeof r.defect === "boolean"),
+      "Échantillons invalides : " + split);
+  }
+  const cal = data.samples.cal;
+  requireCondition(cal.some(r => r.defect) && cal.some(r => !r.defect),
+    "La calibration doit contenir des défauts et des pièces nominales.");
+  for (const name of ORDER) {
+    const m = data.models[name];
+    requireCondition(object(m), "Modèle absent : " + name);
+    requireCondition(typeof m.label === "string", "Nom de modèle invalide : " + name);
+    requireCondition(Number.isInteger(m.parameters) && m.parameters >= 0 &&
+      Number.isInteger(m.size_bytes) && m.size_bytes >= 0, "Taille invalide : " + name);
+    requireCondition(object(m.latency) && finite(m.latency.mean_ms) && m.latency.mean_ms >= 0 &&
+      finite(m.latency.median_ms) && m.latency.median_ms >= 0 &&
+      finite(m.latency.p95_ms) && m.latency.p95_ms >= 0, "Latence invalide : " + name);
+    requireCondition(object(m.scores), "Scores absents : " + name);
+    for (const split of ["cal", ...data.eval_splits]) {
+      const scores = Object.prototype.hasOwnProperty.call(m.scores, split) ? m.scores[split] : null;
+      requireCondition(Array.isArray(scores) && scores.length === data.samples[split].length &&
+        scores.every(validScore), "Scores invalides ou désalignés : " + name + " / " + split);
+    }
+  }
+  return data;
+}
+
+// Mirrors aero_ndt_eval.conformal.calibrate_split_conformal.
+function calibrate(scores, rows, alphaFn, alphaFp, minDefects) {
+  if (scores.some(s => !finite(s))) {
+    return {low:-Infinity, high:Infinity, auto:false, status:"calibration non finie"};
+  }
+  const defects = [], nominal = [];
+  scores.forEach((s, i) => (rows[i].defect ? defects : nominal).push(s));
+  defects.sort((a,b) => a-b);
+  nominal.sort((a,b) => a-b);
+  const kHigh = Math.min(nominal.length, Math.max(1, Math.ceil((nominal.length + 1) * (1 - alphaFp))));
+  const highNom = nominal[kHigh - 1];
+  const kLow = Math.floor((defects.length + 1) * alphaFn);
+  if (defects.length < minDefects || kLow <= 0) {
+    return {low:-Infinity, high:highNom, auto:false, status:"calibration insuffisante"};
+  }
+  const lowDef = defects[kLow - 1];
+  if (lowDef <= nominal[0]) {
+    return {low:-Infinity, high:Math.max(highNom, lowDef), auto:false, status:"distributions inversées"};
+  }
+  const low = Math.min(lowDef, highNom), high = Math.max(lowDef, highNom);
+  const auto = low < high;
+  return {low:auto ? low : -Infinity, high:high, auto:auto, status:auto ? "actif" : "chevauchement"};
+}
+
+function decide(score, t) {
+  if (!finite(score)) return ABSTAIN;
+  if (score >= t.high) return REJECT;
+  if (t.auto && score <= t.low) return PASS;
+  return ABSTAIN;
+}
+
+function wilson(k, n) {
+  if (n <= 0) return [0, 1];
+  const z = 1.959963984540054, z2 = z*z, p = k/n;
+  const denom = 1 + z2/n;
+  const center = (p + z2/(2*n))/denom;
+  const margin = z * Math.sqrt(p*(1-p)/n + z2/(4*n*n))/denom;
+  return [Math.max(0, center-margin), Math.min(1, center+margin)];
+}
+
+function evaluate(scores, rows, t) {
+  let defects=0, nominal=0, fn=0, fp=0, abstain=0;
+  scores.forEach((s,i) => {
+    const decision = decide(s,t);
+    if (rows[i].defect) {
+      defects++;
+      if (decision === PASS) fn++;
+    } else {
+      nominal++;
+      if (decision === REJECT) fp++;
+    }
+    if (decision === ABSTAIN) abstain++;
+  });
+  return {
+    n:scores.length, defects, nominal, fn, fp, abstain,
+    fnRate:defects ? fn/defects : 0,
+    fpRate:nominal ? fp/nominal : 0,
+    abstention:scores.length ? abstain/scores.length : 0
+  };
+}
+
+const pct = v => (100*v).toFixed(1) + " %";
+const num = v => Number.isInteger(v) ? String(v) : v.toFixed(3);
+function threshold(v) {
+  if (v === -Infinity) return "−∞";
+  if (v === Infinity) return "+∞";
+  return v.toFixed(3);
+}
+
+function element(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+function addTable(id, headers, rows) {
+  const table = $(id);
+  table.replaceChildren();
+  const head = document.createElement("thead");
+  const hr = document.createElement("tr");
+  for (const h of headers) hr.appendChild(element("th", h));
+  head.appendChild(hr);
+  table.appendChild(head);
+  const body = document.createElement("tbody");
+  for (const row of rows) {
+    const tr = document.createElement("tr");
+    for (const cell of row) {
+      const td = document.createElement("td");
+      if (Array.isArray(cell)) {
+        td.appendChild(element("span", cell[0]));
+        td.appendChild(element("span", cell[1], "sub"));
+      } else {
+        td.textContent = String(cell);
+      }
+      tr.appendChild(td);
+    }
+    body.appendChild(tr);
+  }
+  table.appendChild(body);
+}
+
+function errorCell(count, total, rate) {
+  const ci = wilson(count,total);
+  return [count + " / " + total + (total ? " — " + pct(rate) : " — n/a"),
+          "IC 95 % [" + pct(ci[0]) + ", " + pct(ci[1]) + "]"];
+}
+
+function chart(title, values, format) {
+  const box = element("div", undefined, "chart");
+  box.appendChild(element("h3", title));
+  const max = Math.max(0, ...values);
+  ORDER.forEach((name,k) => {
+    const row = element("div", undefined, "barrow");
+    const track = element("div", undefined, "track");
+    const fill = element("div", undefined, "fill");
+    fill.style.width = (max > 0 ? 100*values[k]/max : 0) + "%";
+    fill.style.background = COLORS[k];
+    track.appendChild(fill);
+    row.append(element("span", state.data.models[name].label), track, element("span", format(values[k])));
+    box.appendChild(row);
+  });
+  return box;
+}
+
+let state = {data:null, alphaFn:0.05, alphaFp:0.05, thresholds:{}};
+let loadToken = 0;
+
+function renderProbe() {
+  if (!state.data) return;
+  const text = $("probe").value.trim();
+  let score = NaN;
+  if (/^[+-]?(?:(?:\d+\.?\d*)|(?:\.\d+))(?:[eE][+-]?\d+)?$/.test(text)) score = Number(text);
+  // Number() is used only after validating decimal syntax.
+  addTable("probe-table", ["Modèle", "Décision"],
+    ORDER.map(name => [state.data.models[name].label, decide(score,state.thresholds[name])]));
+}
+
+function render() {
+  const d = state.data;
+  const split = $("split").value;
+  $("afn-out").textContent = String(Number(state.alphaFn.toFixed(4)));
+  $("afp-out").textContent = String(Number(state.alphaFp.toFixed(4)));
+  $("banner").className = d.data_status === "illustrative" ? "" : "loaded";
+  $("comparison-title").textContent = d.data_status === "illustrative"
+    ? "Comparaison des quatre modèles — exemple illustratif, non mesuré"
+    : "Comparaison des quatre modèles";
+
+  state.thresholds = {};
+  const selected = {};
+  const rows = [];
+  for (const name of ORDER) {
+    const m = d.models[name];
+    const t = calibrate(m.scores.cal, d.samples.cal, state.alphaFn, state.alphaFp, d.min_cal_defects);
+    state.thresholds[name] = t;
+    const r = evaluate(m.scores[split], d.samples[split], t);
+    selected[name] = r;
+    rows.push([
+      [m.label, typeof m.precision === "string" ? m.precision : ""],
+      [m.size_bytes + " octets", m.parameters + " paramètres"],
+      errorCell(r.fn,r.defects,r.fnRate),
+      errorCell(r.fp,r.nominal,r.fpRate),
+      [pct(r.abstention), r.abstain + " / " + r.n],
+      [m.latency.mean_ms.toFixed(3) + " ms",
+       "médiane " + m.latency.median_ms.toFixed(3) + " · p95 " + m.latency.p95_ms.toFixed(3)],
+      ["tau_low " + threshold(t.low), "tau_high " + threshold(t.high)],
+      t.status
+    ]);
+  }
+  addTable("comparison",
+    ["Modèle","Taille","Faux négatifs","Faux positifs","Abstention","Latence moyenne","Seuils","Passage automatique"],
+    rows);
+
+  $("charts").replaceChildren(
+    chart("Taille (octets)",ORDER.map(n => d.models[n].size_bytes),v => String(v)),
+    chart("Taux de faux négatifs",ORDER.map(n => selected[n].fnRate),pct),
+    chart("Taux de faux positifs",ORDER.map(n => selected[n].fpRate),pct),
+    chart("Taux d'abstention",ORDER.map(n => selected[n].abstention),pct),
+    chart("Latence CPU moyenne",ORDER.map(n => d.models[n].latency.mean_ms),v => num(v) + " ms")
+  );
+
+  const all = [];
+  for (const sp of d.eval_splits) {
+    for (const name of ORDER) {
+      const r = evaluate(d.models[name].scores[sp], d.samples[sp], state.thresholds[name]);
+      all.push([sp,d.models[name].label,errorCell(r.fn,r.defects,r.fnRate),
+                errorCell(r.fp,r.nominal,r.fpRate),pct(r.abstention)]);
+    }
+  }
+  addTable("all-splits",["Jeu","Modèle","Faux négatifs","Faux positifs","Abstention"],all);
+  $("latency-note").textContent = d.data_status === "illustrative"
+    ? "Toutes les valeurs affichées sont inventées : exemple illustratif, non mesuré."
+    : "Latence de bout en bout en Python pur sur CPU, mesurée par time.perf_counter ; non représentative d'un NPU ou d'un Jetson.";
+  renderProbe();
+}
+
+function resetAlpha() {
+  state.alphaFn = state.data.config.alpha_fn;
+  state.alphaFp = state.data.config.alpha_fp;
+  $("afn").value = String(state.alphaFn);
+  $("afp").value = String(state.alphaFp);
+}
+
+function setData(data, filename) {
+  validate(data);
+  const previous = $("split").value;
+  state.data = data;
+  const select = $("split");
+  select.replaceChildren();
+  for (const sp of data.eval_splits) {
+    const option = element("option",sp);
+    option.value = sp;
+    select.appendChild(option);
+  }
+  select.value = data.eval_splits.includes(previous) ? previous : data.eval_splits[0];
+  resetAlpha();
+  if (data.data_status === "illustrative") {
+    $("banner").textContent = "Exemple illustratif, non mesuré — valeurs inventées pour présenter l'interface. Chargez un JSON produit par aero-ndt-distill pour afficher les résultats d'une exécution.";
+  } else {
+    $("banner").textContent = "Fichier chargé : " + filename +
+      " — déclaré comme résultat d'une exécution par le fichier ; cette page ne vérifie pas la provenance des mesures." +
+      (data.synthetic_only === true ? " Données synthétiques." : "");
+  }
+  render();
+}
+
+function showError(message) {
+  $("error").textContent = message;
+  $("error").style.display = message ? "block" : "none";
+}
+
+$("file").addEventListener("change", async event => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  const token = ++loadToken;
+  try {
+    if (file.size > 20 * 1024 * 1024) throw new Error("Fichier trop volumineux (limite : 20 Mio).");
+    const data = JSON.parse(await file.text());
+    if (token !== loadToken) return;
+    validate(data);
+    setData(data,file.name);
+    showError("");
+  } catch (err) {
+    if (token === loadToken) {
+      showError("Impossible de charger ce fichier : " + (err && err.message ? err.message : String(err)) +
+        ". L'affichage précédent est conservé.");
+    }
+  } finally {
+    if (token === loadToken) event.target.value = "";
+  }
+});
+$("split").addEventListener("change",render);
+$("afn").addEventListener("input",e => { state.alphaFn = Number(e.target.value); render(); });
+$("afp").addEventListener("input",e => { state.alphaFp = Number(e.target.value); render(); });
+$("reset-alpha").addEventListener("click",() => { resetAlpha(); render(); });
+$("reset-demo").addEventListener("click",() => {
+  ++loadToken;
+  setData(illustrativeExample(),"");
+  showError("");
+});
+$("probe").addEventListener("input",renderProbe);
+setData(illustrativeExample(),"");
+
+</script>
+</body>
+</html>
