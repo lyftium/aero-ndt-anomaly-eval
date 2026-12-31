@@ -22,6 +22,31 @@ In safety-critical aerospace visual/NDT inspection, error costs are asymmetric:
    - Fails closed (`ABSTAIN_HUMAN_NDT`, never `PASS_NOMINAL`) when calibration defect count is below `min_cal_defects`, when distributions overlap (`tau_low >= tau_high`), or on any non-finite score.
    - Reports exact **95% Wilson score confidence intervals** on FN and FP rates.
 
+## Edge distillation & int8 (PTQ vs QAT)
+
+**Résultats en attente d'un créneau de test.** No distillation, quantization or latency results are reported here yet.
+
+`src/aero_ndt_eval/distill.py` implements a seeded, standard-library-only pipeline:
+
+- **Teacher:** a small, locally trained MLP on pooled 16x16 pixels and the four physical features. The teacher is **not a foundation model**. The existing nominal baseline can optionally be used as the teacher with `--teacher baseline`.
+- **Student:** a smaller MLP on pooled 8x8 pixels, trained with a weighted combination of temperature-scaled KL divergence from the teacher's soft labels and hard-label binary cross-entropy (`--distill-alpha`, `--temperature`).
+- **INT8:** symmetric per-tensor quantization of weights and activations; biases remain float32. PTQ uses min/max or percentile activation calibration on training data. QAT starts from the same student and performs a short fine-tuning with fake quantization and a straight-through estimator.
+- **Conformal triage:** each model is recalibrated independently on the held-out `cal` split using `conformal.py`. The fail-closed gate remains active, including abstention for non-finite scores.
+
+All data are **100% synthetic**. The original training split contains nominal patches only, so this pipeline generates additional synthetic defective training patches on panels disjoint from calibration and test panels. No embedded hardware has been tested. Latency is measured with `time.perf_counter` in pure Python on CPU and is not representative of an NPU, Jetson, or an optimized inference runtime. Int8 storage is smaller, but pure-Python int8 execution is not necessarily faster.
+
+```bash
+aero-ndt-distill --seed 20261226 --distill-alpha 0.7 --temperature 2.0 \
+  --quant-method minmax --out-json /tmp/edge-distill.json --out-md /tmp/edge-distill.md
+# Alternative activation calibration: --quant-method percentile --percentile 99.5
+# Reduced budget: --quick
+# Without installing: PYTHONPATH=src python -m aero_ndt_eval.distill ...
+```
+
+Open `demo/edge-distill-explorer.html` directly in a browser and load the exported JSON.
+The page works offline and lets you change the conformal risk levels using the exported scores.
+Before any measured results are loaded, it displays an **exemple illustratif, non mesuré**, whose values are invented.
+
 ## Quickstart
 
 ```bash
