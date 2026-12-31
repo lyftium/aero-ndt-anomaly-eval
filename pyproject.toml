@@ -18,9 +18,13 @@ dev = ["pytest>=7.4"]
 [project.scripts]
 aero-ndt-distill = "aero_ndt_eval.distill:main"
 aero-ndt-eval = "aero_ndt_eval.cli:main"
+aero-ndt-station = "aero_ndt_eval.inspection_station:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+aero_ndt_eval = ["station/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
