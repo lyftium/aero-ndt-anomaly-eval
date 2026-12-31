@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
-<title>Edge distillation explorer — PTQ vs QAT</title>
+<title>Teacher–student int8 explorer — PTQ vs QAT</title>
 <style>
 :root { color-scheme: dark; --bg:#0d1420; --panel:#152033; --line:#2b3b54; --text:#e8eef7; --muted:#a8b6ca; --accent:#65c7ff; }
 * { box-sizing:border-box; }
@@ -39,53 +39,53 @@ input[type=file] { max-width:100%; color:var(--text); }
 <body>
 <main>
 <header>
-<h1>Edge distillation explorer</h1>
-<p class="muted">Comparaison hors ligne : teacher, student FP32, student INT8 PTQ et student INT8 QAT. Aucun fichier n'est envoyé sur le réseau.</p>
+<h1>Teacher–student int8 explorer</h1>
+<p class="muted">Offline comparison of the teacher, FP32 student, INT8 PTQ student and INT8 QAT student. No file is sent over the network.</p>
 </header>
 <div id="banner" role="status"></div>
 <div id="error" role="alert"></div>
 
 <section>
-<h2>Données et seuils conformes</h2>
+<h2>Data and conformal thresholds</h2>
 <div class="controls">
-<div><label for="file">Charger le JSON de aero-ndt-distill</label><input id="file" type="file" accept=".json,application/json"></div>
-<div><label for="split">Jeu d'évaluation</label><select id="split"></select></div>
-<div><label for="afn">Alpha FN : <output id="afn-out"></output></label><input id="afn" type="range" min="0.001" max="0.499" step="0.001" value="0.05"></div>
-<div><label for="afp">Alpha FP : <output id="afp-out"></output></label><input id="afp" type="range" min="0.001" max="0.499" step="0.001" value="0.05"></div>
+<div><label for="file">Load aero-ndt-distill JSON</label><input id="file" type="file" accept=".json,application/json"></div>
+<div><label for="split">Evaluation split</label><select id="split"></select></div>
+<div><label for="afn">FN alpha: <output id="afn-out"></output></label><input id="afn" type="range" min="0.001" max="0.499" step="0.001" value="0.05"></div>
+<div><label for="afp">FP alpha: <output id="afp-out"></output></label><input id="afp" type="range" min="0.001" max="0.499" step="0.001" value="0.05"></div>
 </div>
-<p class="muted">Les seuils de chaque modèle sont recalculés dans le navigateur à partir des scores de calibration exportés. Les latences restent celles du fichier.</p>
+<p class="muted">Each model's thresholds are recalculated in the browser from the exported calibration scores. Latencies are taken from the file.</p>
 <div class="controls" style="margin-top:12px">
-<div><button id="reset-alpha" type="button">Rétablir les alphas du fichier</button></div>
-<div><button id="reset-demo" type="button">Revenir à l'exemple illustratif</button></div>
+<div><button id="reset-alpha" type="button">Restore alphas from file</button></div>
+<div><button id="reset-demo" type="button">Return to the illustrative example</button></div>
 </div>
 </section>
 
 <section>
-<h2 id="comparison-title">Comparaison des quatre modèles</h2>
+<h2 id="comparison-title">Comparison of the four models</h2>
 <div class="tablewrap"><table id="comparison"></table></div>
-<p class="muted">FN : défaut recevant PASS_NOMINAL, rapporté aux défauts. FP : pièce nominale recevant REJECT_DEFECT, rapportée aux pièces nominales. Intervalles de Wilson à 95 %. Taille : charge utile binaire du modèle.</p>
+<p class="muted">FN: defect receiving PASS_NOMINAL, as a share of defects. FP: nominal part receiving REJECT_DEFECT, as a share of nominal parts. 95% Wilson intervals. Size: binary model payload.</p>
 <p class="muted" id="latency-note"></p>
 </section>
 
 <section>
-<h2>Vue graphique</h2>
+<h2>Charts</h2>
 <div class="charts" id="charts"></div>
 </section>
 
 <section>
-<h2>Tous les jeux d'évaluation</h2>
+<h2>All evaluation splits</h2>
 <div class="tablewrap"><table id="all-splits"></table></div>
 </section>
 
 <section>
-<h2>Vérifier une décision de triage</h2>
+<h2>Check a triage decision</h2>
 <div class="controls">
-<div><label for="probe">Score à tester</label><input id="probe" type="text" value="0" autocomplete="off"></div>
+<div><label for="probe">Score to test</label><input id="probe" type="text" value="0" autocomplete="off"></div>
 </div>
-<p class="muted">Les scores ne sont pas nécessairement comparables entre modèles. Une valeur non finie ou vide entraîne toujours ABSTAIN_HUMAN_NDT.</p>
+<p class="muted">Scores are not necessarily comparable across models. A non-finite or empty value always yields ABSTAIN_HUMAN_NDT.</p>
 <div class="tablewrap"><table id="probe-table"></table></div>
 </section>
-<p class="muted">Les garanties conformes supposent des données échangeables avec le jeu de calibration ; elles ne sont pas garanties hors distribution. Ce projet utilise des données synthétiques.</p>
+<p class="muted">Conformal guarantees assume data exchangeable with the calibration split; they do not hold out of distribution. This project uses synthetic data.</p>
 </main>
 <script>
 
@@ -150,45 +150,45 @@ function requireCondition(condition, message) {
 
 function validate(data) {
   requireCondition(object(data) && data.schema_version === "aero-ndt-distill.v1",
-    "Schéma non reconnu : aero-ndt-distill.v1 attendu.");
+    "Unrecognized schema: expected aero-ndt-distill.v1.");
   requireCondition(data.data_status === "measured" || data.data_status === "illustrative",
-    "Champ data_status invalide.");
+    "Invalid data_status field.");
   requireCondition(object(data.config) &&
     finite(data.config.alpha_fn) && finite(data.config.alpha_fp) &&
     data.config.alpha_fn > 0 && data.config.alpha_fn < 0.5 &&
     data.config.alpha_fp > 0 && data.config.alpha_fp < 0.5,
-    "Alphas conformes invalides.");
+    "Invalid conformal alphas.");
   requireCondition(Number.isInteger(data.min_cal_defects) && data.min_cal_defects >= 0,
-    "Nombre minimal de défauts de calibration invalide.");
+    "Invalid minimum number of calibration defects.");
   requireCondition(Array.isArray(data.eval_splits) && data.eval_splits.length > 0 &&
     new Set(data.eval_splits).size === data.eval_splits.length &&
     data.eval_splits.every(s => typeof s === "string" && s !== "cal" && /^[A-Za-z0-9_-]+$/.test(s) &&
       !["__proto__", "constructor", "prototype"].includes(s)),
-    "Liste des jeux d'évaluation invalide.");
-  requireCondition(object(data.samples) && object(data.models), "Échantillons ou modèles absents.");
+    "Invalid list of evaluation splits.");
+  requireCondition(object(data.samples) && object(data.models), "Missing samples or models.");
   for (const split of ["cal", ...data.eval_splits]) {
     const rows = Object.prototype.hasOwnProperty.call(data.samples, split) ? data.samples[split] : null;
     requireCondition(Array.isArray(rows) && rows.length > 0 &&
       rows.every(r => object(r) && typeof r.defect === "boolean"),
-      "Échantillons invalides : " + split);
+      "Invalid samples: " + split);
   }
   const cal = data.samples.cal;
   requireCondition(cal.some(r => r.defect) && cal.some(r => !r.defect),
-    "La calibration doit contenir des défauts et des pièces nominales.");
+    "Calibration must contain defects and nominal parts.");
   for (const name of ORDER) {
     const m = data.models[name];
-    requireCondition(object(m), "Modèle absent : " + name);
-    requireCondition(typeof m.label === "string", "Nom de modèle invalide : " + name);
+    requireCondition(object(m), "Missing model: " + name);
+    requireCondition(typeof m.label === "string", "Invalid model name: " + name);
     requireCondition(Number.isInteger(m.parameters) && m.parameters >= 0 &&
-      Number.isInteger(m.size_bytes) && m.size_bytes >= 0, "Taille invalide : " + name);
+      Number.isInteger(m.size_bytes) && m.size_bytes >= 0, "Invalid size: " + name);
     requireCondition(object(m.latency) && finite(m.latency.mean_ms) && m.latency.mean_ms >= 0 &&
       finite(m.latency.median_ms) && m.latency.median_ms >= 0 &&
-      finite(m.latency.p95_ms) && m.latency.p95_ms >= 0, "Latence invalide : " + name);
-    requireCondition(object(m.scores), "Scores absents : " + name);
+      finite(m.latency.p95_ms) && m.latency.p95_ms >= 0, "Invalid latency: " + name);
+    requireCondition(object(m.scores), "Missing scores: " + name);
     for (const split of ["cal", ...data.eval_splits]) {
       const scores = Object.prototype.hasOwnProperty.call(m.scores, split) ? m.scores[split] : null;
       requireCondition(Array.isArray(scores) && scores.length === data.samples[split].length &&
-        scores.every(validScore), "Scores invalides ou désalignés : " + name + " / " + split);
+        scores.every(validScore), "Invalid or misaligned scores: " + name + " / " + split);
     }
   }
   return data;
@@ -197,7 +197,7 @@ function validate(data) {
 // Mirrors aero_ndt_eval.conformal.calibrate_split_conformal.
 function calibrate(scores, rows, alphaFn, alphaFp, minDefects) {
   if (scores.some(s => !finite(s))) {
-    return {low:-Infinity, high:Infinity, auto:false, status:"calibration non finie"};
+    return {low:-Infinity, high:Infinity, auto:false, status:"non-finite calibration"};
   }
   const defects = [], nominal = [];
   scores.forEach((s, i) => (rows[i].defect ? defects : nominal).push(s));
@@ -207,15 +207,15 @@ function calibrate(scores, rows, alphaFn, alphaFp, minDefects) {
   const highNom = nominal[kHigh - 1];
   const kLow = Math.floor((defects.length + 1) * alphaFn);
   if (defects.length < minDefects || kLow <= 0) {
-    return {low:-Infinity, high:highNom, auto:false, status:"calibration insuffisante"};
+    return {low:-Infinity, high:highNom, auto:false, status:"insufficient calibration"};
   }
   const lowDef = defects[kLow - 1];
   if (lowDef <= nominal[0]) {
-    return {low:-Infinity, high:Math.max(highNom, lowDef), auto:false, status:"distributions inversées"};
+    return {low:-Infinity, high:Math.max(highNom, lowDef), auto:false, status:"inverted distributions"};
   }
   const low = Math.min(lowDef, highNom), high = Math.max(lowDef, highNom);
   const auto = low < high;
-  return {low:auto ? low : -Infinity, high:high, auto:auto, status:auto ? "actif" : "chevauchement"};
+  return {low:auto ? low : -Infinity, high:high, auto:auto, status:auto ? "active" : "overlap"};
 }
 
 function decide(score, t) {
@@ -299,7 +299,7 @@ function addTable(id, headers, rows) {
 function errorCell(count, total, rate) {
   const ci = wilson(count,total);
   return [count + " / " + total + (total ? " — " + pct(rate) : " — n/a"),
-          "IC 95 % [" + pct(ci[0]) + ", " + pct(ci[1]) + "]"];
+          "95% CI [" + pct(ci[0]) + ", " + pct(ci[1]) + "]"];
 }
 
 function chart(title, values, format) {
@@ -328,7 +328,7 @@ function renderProbe() {
   let score = NaN;
   if (/^[+-]?(?:(?:\d+\.?\d*)|(?:\.\d+))(?:[eE][+-]?\d+)?$/.test(text)) score = Number(text);
   // Number() is used only after validating decimal syntax.
-  addTable("probe-table", ["Modèle", "Décision"],
+  addTable("probe-table", ["Model", "Decision"],
     ORDER.map(name => [state.data.models[name].label, decide(score,state.thresholds[name])]));
 }
 
@@ -339,8 +339,8 @@ function render() {
   $("afp-out").textContent = String(Number(state.alphaFp.toFixed(4)));
   $("banner").className = d.data_status === "illustrative" ? "" : "loaded";
   $("comparison-title").textContent = d.data_status === "illustrative"
-    ? "Comparaison des quatre modèles — exemple illustratif, non mesuré"
-    : "Comparaison des quatre modèles";
+    ? "Comparison of the four models — illustrative example, not measured"
+    : "Comparison of the four models";
 
   state.thresholds = {};
   const selected = {};
@@ -353,26 +353,26 @@ function render() {
     selected[name] = r;
     rows.push([
       [m.label, typeof m.precision === "string" ? m.precision : ""],
-      [m.size_bytes + " octets", m.parameters + " paramètres"],
+      [m.size_bytes + " bytes", m.parameters + " parameters"],
       errorCell(r.fn,r.defects,r.fnRate),
       errorCell(r.fp,r.nominal,r.fpRate),
       [pct(r.abstention), r.abstain + " / " + r.n],
       [m.latency.mean_ms.toFixed(3) + " ms",
-       "médiane " + m.latency.median_ms.toFixed(3) + " · p95 " + m.latency.p95_ms.toFixed(3)],
+       "median " + m.latency.median_ms.toFixed(3) + " · p95 " + m.latency.p95_ms.toFixed(3)],
       ["tau_low " + threshold(t.low), "tau_high " + threshold(t.high)],
       t.status
     ]);
   }
   addTable("comparison",
-    ["Modèle","Taille","Faux négatifs","Faux positifs","Abstention","Latence moyenne","Seuils","Passage automatique"],
+    ["Model","Size","False negatives","False positives","Abstention","Mean latency","Thresholds","Automatic pass"],
     rows);
 
   $("charts").replaceChildren(
-    chart("Taille (octets)",ORDER.map(n => d.models[n].size_bytes),v => String(v)),
-    chart("Taux de faux négatifs",ORDER.map(n => selected[n].fnRate),pct),
-    chart("Taux de faux positifs",ORDER.map(n => selected[n].fpRate),pct),
-    chart("Taux d'abstention",ORDER.map(n => selected[n].abstention),pct),
-    chart("Latence CPU moyenne",ORDER.map(n => d.models[n].latency.mean_ms),v => num(v) + " ms")
+    chart("Size (bytes)",ORDER.map(n => d.models[n].size_bytes),v => String(v)),
+    chart("False negative rate",ORDER.map(n => selected[n].fnRate),pct),
+    chart("False positive rate",ORDER.map(n => selected[n].fpRate),pct),
+    chart("Abstention rate",ORDER.map(n => selected[n].abstention),pct),
+    chart("Mean CPU latency",ORDER.map(n => d.models[n].latency.mean_ms),v => num(v) + " ms")
   );
 
   const all = [];
@@ -383,10 +383,10 @@ function render() {
                 errorCell(r.fp,r.nominal,r.fpRate),pct(r.abstention)]);
     }
   }
-  addTable("all-splits",["Jeu","Modèle","Faux négatifs","Faux positifs","Abstention"],all);
+  addTable("all-splits",["Split","Model","False negatives","False positives","Abstention"],all);
   $("latency-note").textContent = d.data_status === "illustrative"
-    ? "Toutes les valeurs affichées sont inventées : exemple illustratif, non mesuré."
-    : "Latence de bout en bout en Python pur sur CPU, mesurée par time.perf_counter ; non représentative d'un NPU ou d'un Jetson.";
+    ? "All values shown are invented: illustrative example, not measured."
+    : "End-to-end latency in pure Python on CPU, measured with time.perf_counter; not representative of an NPU or Jetson.";
   renderProbe();
 }
 
@@ -411,11 +411,11 @@ function setData(data, filename) {
   select.value = data.eval_splits.includes(previous) ? previous : data.eval_splits[0];
   resetAlpha();
   if (data.data_status === "illustrative") {
-    $("banner").textContent = "Exemple illustratif, non mesuré — valeurs inventées pour présenter l'interface. Chargez un JSON produit par aero-ndt-distill pour afficher les résultats d'une exécution.";
+    $("banner").textContent = "Illustrative example, not measured — invented values to present the interface. Load a JSON produced by aero-ndt-distill to show the results of a run.";
   } else {
-    $("banner").textContent = "Fichier chargé : " + filename +
-      " — déclaré comme résultat d'une exécution par le fichier ; cette page ne vérifie pas la provenance des mesures." +
-      (data.synthetic_only === true ? " Données synthétiques." : "");
+    $("banner").textContent = "Loaded file: " + filename +
+      " — the file declares it as the result of a run; this page does not verify where the measurements came from." +
+      (data.synthetic_only === true ? " Synthetic data." : "");
   }
   render();
 }
@@ -430,7 +430,7 @@ $("file").addEventListener("change", async event => {
   if (!file) return;
   const token = ++loadToken;
   try {
-    if (file.size > 20 * 1024 * 1024) throw new Error("Fichier trop volumineux (limite : 20 Mio).");
+    if (file.size > 20 * 1024 * 1024) throw new Error("File too large (limit: 20 MiB).");
     const data = JSON.parse(await file.text());
     if (token !== loadToken) return;
     validate(data);
@@ -438,8 +438,8 @@ $("file").addEventListener("change", async event => {
     showError("");
   } catch (err) {
     if (token === loadToken) {
-      showError("Impossible de charger ce fichier : " + (err && err.message ? err.message : String(err)) +
-        ". L'affichage précédent est conservé.");
+      showError("Could not load this file: " + (err && err.message ? err.message : String(err)) +
+        ". The previous view is kept.");
     }
   } finally {
     if (token === loadToken) event.target.value = "";

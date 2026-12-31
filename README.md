@@ -22,9 +22,9 @@ In safety-critical aerospace visual/NDT inspection, error costs are asymmetric:
    - Fails closed (`ABSTAIN_HUMAN_NDT`, never `PASS_NOMINAL`) when calibration defect count is below `min_cal_defects`, when distributions overlap (`tau_low >= tau_high`), or on any non-finite score.
    - Reports exact **95% Wilson score confidence intervals** on FN and FP rates.
 
-## Edge distillation & int8 (PTQ vs QAT)
+## Teacher–student compression & int8 (PTQ vs QAT) — not yet measured
 
-**Résultats en attente d'un créneau de test.** No distillation, quantization or latency results are reported here yet.
+**No results yet.** No compression, quantization or latency results are reported here, and no gain from the teacher–student setup is claimed until a measured run is published.
 
 `src/aero_ndt_eval/distill.py` implements a seeded, standard-library-only pipeline:
 
@@ -45,7 +45,7 @@ aero-ndt-distill --seed 20261226 --distill-alpha 0.7 --temperature 2.0 \
 
 Open `demo/edge-distill-explorer.html` directly in a browser and load the exported JSON.
 The page works offline and lets you change the conformal risk levels using the exported scores.
-Before any measured results are loaded, it displays an **exemple illustratif, non mesuré**, whose values are invented.
+Before any measured results are loaded, it displays an **illustrative example, not measured**, whose values are invented.
 
 ## Quickstart
 
