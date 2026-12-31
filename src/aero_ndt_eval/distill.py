@@ -10,7 +10,7 @@ All latency figures are pure-Python CPU timings, not representative of an NPU or
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import json
 import math
 from pathlib import Path
@@ -774,16 +774,18 @@ def _fit_baseline_mapping(scores: Sequence[float], labels: Sequence[float]) -> T
     """Fit a monotone logistic mapping from baseline anomaly scores to logits on training data."""
     if not scores or any(not math.isfinite(s) for s in scores):
         raise ValueError("baseline teacher requires finite training scores")
+    scale = max(1.0, max(abs(s) for s in scores))
+    xs = [s / scale for s in scores]
     a, b = 1.0, -1.0
-    for _ in range(200):
+    for _ in range(400):
         ga = gb = 0.0
-        for s, y in zip(scores, labels):
-            err = sigmoid(a * s + b) - y
-            ga += err * s
+        for x, y in zip(xs, labels):
+            err = sigmoid(a * x + b) - y
+            ga += err * x
             gb += err
-        a = max(0.0, a - 0.05 * (ga / len(scores) + 0.001 * a))
-        b -= 0.05 * gb / len(scores)
-    return _f32(a), _f32(b)
+        a = max(0.0, a - 0.5 * (ga / len(xs) + 0.001 * a))
+        b -= 0.5 * gb / len(xs)
+    return _f32(a / scale), _f32(b)
 
 
 def _json_score(score: float) -> float | None:
@@ -881,8 +883,6 @@ def train_and_evaluate(config: DistillConfig | None = None) -> DistillationRun:
 
         # The baseline detector operates on a SamplePatch; reuse one template patch
         # so that its original implementation is preserved.
-        from dataclasses import replace
-
         template = train[0]
 
         def baseline_input(pixels: Sequence[Sequence[float]]) -> Vector:
